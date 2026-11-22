@@ -152,6 +152,7 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) -> Timer {
         }
     };
     let weather_timer = Timer::default();
+
     yandex_weather_thread();
     weather_timer.start(
         slint::TimerMode::Repeated,
