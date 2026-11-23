@@ -1,6 +1,5 @@
-use crate::to_lcd;
-use crate::to_lcdln;
 use esp_idf_hal::modem::Modem;
+
 use esp_idf_svc::{
     eventloop::EspSystemEventLoop,
     nvs::EspDefaultNvsPartition,
@@ -12,11 +11,11 @@ macro_rules! wifi_step {
         to_lcd!($title, $display, $win);
         match $action {
             Ok(val) => {
-                to_lcdln!("✅", $display, $win);
+                $crate::to_lcdln!("✅", $display, $win);
                 Ok(val)
             }
             Err(err) => {
-                to_lcdln!(format!("Error {err}").as_str(), $display, $win);
+                $crate::to_lcdln!(format!("Error {err}").as_str(), $display, $win);
                 Err(err)
             }
         }
