@@ -6,7 +6,7 @@ use esp_idf_svc::{
     wifi::{AuthMethod, BlockingWifi, ClientConfiguration, EspWifi},
 };
 #[macro_export]
-macro_rules! wifi_step {
+macro_rules! wifi_step_with_lcd {
     ($title:expr, $action:expr, $display:ident, $win:ident) => {{
         to_lcd!($title, $display, $win);
         match $action {
@@ -21,7 +21,22 @@ macro_rules! wifi_step {
         }
     }};
 }
-
+#[macro_export]
+macro_rules! wifi_step {
+    ($title:expr, $action:expr) => {{
+        info!($title);
+        match $action {
+            Ok(val) => {
+                info!("✅");
+                Ok(val)
+            }
+            Err(err) => {
+                error!("Error {err}");
+                Err(err)
+            }
+        }
+    }};
+}
 #[derive(Debug, Default)]
 pub struct WifiConfigBuilder<'a> {
     ssid: &'a str,

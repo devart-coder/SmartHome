@@ -10,8 +10,6 @@ export component YandexWeatherFact inherits Rectangle{
     private property <brush> background_default: #0F121A;
     in property <length> popup_x;
     in property <length> popup_y;
-    // in-out property <WeatherFact> weather;
-    // in-out property <string> weather_status: "offline";
     border-radius: 8px;
     border-width: 2px;
     border-color: GlobalWeather.weather_status == "online" ?
@@ -164,7 +162,7 @@ export component YandexWeatherFact inherits Rectangle{
             color: Theme.text-color;
             horizontal-alignment: center;
             text: "Погода";
-            font-size: 24px;
+            font-size: 20px;
         }
         Rectangle {
             border-radius: Theme.border-radius;
@@ -181,7 +179,7 @@ export component YandexWeatherFact inherits Rectangle{
                 vertical-alignment: center;
             }
             VerticalLayout {
-                visible: GlobalWeather.weather_status == "online"? true:false;
+                visible: GlobalWeather.weather_status == "online" ? true:false;
                 spacing:10px;
                 padding: 10px;
                 Text {

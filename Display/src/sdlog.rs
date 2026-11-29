@@ -23,7 +23,6 @@ impl Log for SdLogger {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-
         println!(
             "[{:>5}s][{}] {}: {}",
             uptime,
@@ -43,9 +42,7 @@ impl Log for SdLogger {
                     record.args()
                 );
                 let _ = file.flush();
-                // if record.level() <= log::Level::Error {
                 let _ = file.sync_all();
-                // }
             }
         }
     }

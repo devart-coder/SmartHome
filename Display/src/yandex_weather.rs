@@ -1,9 +1,15 @@
-
+use crate::ui;
 use chrono::{Datelike, Weekday};
-use esp_idf_svc::http::{Method, client::EspHttpConnection};
-use log::info;
-use slint::{SharedString, ToSharedString};
+use esp_idf_svc::http::{
+    Method,
+    client::{Configuration, EspHttpConnection},
+};
+use log::{error, info};
+use slint::{ComponentHandle, SharedString, Timer, ToSharedString, Weak};
+use std::time::Duration;
 use tinyjson::JsonValue;
+
+use crate::ui::{GlobalWeather, MainWindow};
 
 #[derive(Debug, Clone, Default)]
 pub struct YandexWeatherFact {
@@ -71,18 +77,16 @@ impl YandexWeatherFact {
             return Err(format!("Ошибка Яндекс Погоды. Код: {}", client.status()).into());
         }
 
-        // 4. Считываем данные в буфер
-        let mut buf = vec![0u8; 32768];
-        let mut total_bytes = 0;
-
-        while let Ok(bytes_read) = client.read(&mut buf[total_bytes..]) {
+        let mut buf = [0u8; 1024];
+        let mut response_data = Vec::with_capacity(4096);
+        while let Ok(bytes_read) = client.read(&mut buf) {
             if bytes_read == 0 {
                 break;
             }
-            total_bytes += bytes_read;
+            response_data.extend_from_slice(&buf[..bytes_read]);
         }
 
-        let body_str = std::str::from_utf8(&buf[..total_bytes])?;
+        let body_str = std::str::from_utf8(&buf)?;
         Ok(body_str.to_string())
     }
     pub fn parse(string: &String) -> Result<Self, Box<dyn std::error::Error>> {
@@ -640,4 +644,81 @@ pub struct CastsHourse {
     wind_dir: SharedString,
     wind_gust: f32,
     wind_speed: f32,
+}
+
+pub fn yandex_weather_block(ui: Weak<MainWindow>) {
+    let yandex_weather_thread = move || {
+        if let Some(ui) = ui.upgrade() {
+            const YANDEX_API_KEY: &str = "103c2085-4f31-4bf1-9e41-672027e29704";
+            const LAT: &str = "53.2355"; // Координаты Клинцов
+            const LON: &str = "34.3539";
+            let config = Configuration {
+                timeout: Some(Duration::from_secs(10)),
+                buffer_size: Some(1024 * 8),
+                buffer_size_tx: Some(512 * 2),
+                ..Default::default()
+            };
+            match EspHttpConnection::new(&config) {
+                Ok(mut connection) => {
+                    println!("Запрос уличной погоды к Яндекс API...");
+                    match YandexWeatherFact::connection(&mut connection, YANDEX_API_KEY, LAT, LON) {
+                        Ok(result) => {
+                            match YandexWeatherFact::parse(&result) {
+                                Ok(w) => {
+                                    let global_weather = ui.global::<GlobalWeather>();
+                                    global_weather.set_weather_status("online".into());
+                                    global_weather.set_weather(ui::WeatherFact {
+                                        status: w.condition.clone(),
+                                        cloudness: w.cloudness,
+                                        condition: YandexWeatherFact::translate_condition(
+                                            &w.condition,
+                                        ),
+                                        daytime: w.daytime,
+                                        feels_like: w.feels_like,
+                                        humidity: w.humidity,
+                                        icon: w.icon.into(),
+                                        is_thunder: w.is_thunder,
+                                        prec_prob: w.prec_prob,
+                                        prec_type: w.prec_type,
+                                        pressure_mm: w.pressure_mm,
+                                        pressure_pa: w.pressure_pa,
+                                        season: w.season.into(),
+                                        temp: w.temp,
+                                        wind_dir: YandexWeatherFact::translate_wind_dir(
+                                            &w.wind_dir,
+                                        ),
+                                        wind_gust: w.wind_gust.into(),
+                                        wind_speed: w.wind_speed.into(),
+                                    });
+                                }
+                                Err(e) => {
+                                    println!("Ошибка получения погоды: {}", e);
+                                }
+                            }
+                            // match YandexWeatherForeCasts::parse(&result) {
+                            //     Ok(v) => {
+                            //         let (_today, _tomorrow) = v;
+                            //         // println!("{:#?}", today);
+                            //         // println!("{:#?}", tomorrow);
+                            //     }
+                            //     Err(e) => {
+                            //         println!("Ошибка получения погоды: {}", e);
+                            //     }
+                            // }
+                        }
+                        Err(e) => error!("{}", e),
+                    }
+                }
+                Err(err) => error!("Не могу создать соединение ... {}", err),
+            }
+        }
+    };
+    yandex_weather_thread();
+    let weather_timer = Timer::default();
+    weather_timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_secs(45 * 60),
+        yandex_weather_thread,
+    );
+    Box::leak(Box::new(weather_timer));
 }

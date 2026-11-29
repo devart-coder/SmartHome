@@ -19,7 +19,7 @@ macro_rules! to_lcdln {
     };
 }
 #[macro_export]
-macro_rules! sntp {
+macro_rules! sntp_with_lcd {
     ($tz:expr, $timeout_sec:expr, $display:ident, $main_window:ident) => {{
         unsafe {
             std::env::set_var("TZ", "MSK-3");
@@ -49,7 +49,35 @@ macro_rules! sntp {
         }
     }};
 }
-
+#[macro_export]
+macro_rules! sntp {
+    ($tz:expr, $timeout_sec:expr) => {{
+        unsafe {
+            std::env::set_var("TZ", "MSK-3");
+            esp_idf_sys::tzset();
+        }
+        if let Ok(sntp) = esp_idf_svc::sntp::EspSntp::new_default() {
+            let mut counter = 0;
+            while sntp.get_sync_status() != esp_idf_svc::sntp::SyncStatus::Completed {
+                esp_idf_svc::hal::delay::FreeRtos::delay_ms(1000);
+                counter += 1;
+                if counter > $timeout_sec {
+                    break;
+                }
+            }
+            match sntp.get_sync_status() {
+                esp_idf_svc::sntp::SyncStatus::Completed => {
+                    info!("Время успешно синхронизировано");
+                }
+                _ => {
+                    error!("Ошибка синхронизации времени");
+                }
+            }
+        } else {
+            error!("Ошибка инициализации SNTP");
+        }
+    }};
+}
 #[macro_export]
 macro_rules! ui_global_callback {
     ($ui:expr, $global:ty, $method:ident, $handler:expr) => {

@@ -152,38 +152,17 @@ impl Display {
         self
     }
     fn init_i2c(&mut self) {
-        // CH422G
-        //         const ADDRESS: u8 = 0x24;
-        //         println!("⚙️ Включение подсветки и сброс матрицы через I2C...");
-        //         print!("[Отправка байта на 7ми битный адреса] ");
-        //         match self.i2c.borrow_mut().write(ADDRESS, &[0x0C], 1000) {
-        //             Ok(_) => println!("✅"),
-        //             Err(err) => println!("❎: {}", err.to_string()),
-        //         };
-        //         FreeRtos::delay_ms(50);
-        //
-        //         print!("[Подача питания и включение подсветки] ");
-        //         match self.i2c.borrow_mut().write(ADDRESS, &[0x0E], 1000) {
-        //             Ok(_) => println!("✅"),
-        //             Err(err) => println!("❎: {}", err.to_string()),
-        //         }
-        //         FreeRtos::delay_ms(100);
         const CH422G_SET: u8 = 0x24; // Режим работы (0x01 = выходы включены)
         const CH422G_OUT: u8 = 0x38; // Уровни на выводах EXIO0..7
 
         println!("⚙️ Включение подсветки, сброс матрицы и тачскрина через I2C...");
 
-        // 1. Настраиваем CH422G на вывод (EXIO0..7 = push-pull output)
         let _ = self.i2c.borrow_mut().write(CH422G_SET, &[0x01], 1000);
         FreeRtos::delay_ms(10);
 
-        // 2. Опускаем TP_RST (EXIO1 = 0) и LCD_RST (EXIO3 = 0), при этом SD_CS (EXIO4 = 0)
-        // EXIO1=0, EXIO2(BL)=1, EXIO3=0, EXIO4(SD_CS)=0 -> 0b0000_0100 = 0x04
         let _ = self.i2c.borrow_mut().write(CH422G_OUT, &[0x04], 1000);
         FreeRtos::delay_ms(20);
 
-        // 3. Поднимаем TP_RST (EXIO1 = 1) и LCD_RST (EXIO3 = 1), оставляя SD_CS = 0
-        // EXIO1=1, EXIO2=1, EXIO3=1, EXIO4=0 -> 0b0000_1110 = 0x0E
         match self.i2c.borrow_mut().write(CH422G_OUT, &[0x0E], 1000) {
             Ok(_) => println!("✅ CH422G OK (LCD, Touch, SD активны)"),
             Err(err) => println!("❎ Ошибка CH422G: {}", err),
@@ -191,7 +170,6 @@ impl Display {
         FreeRtos::delay_ms(100);
     }
     fn init_timings(&self, width: usize, height: usize, hz: u32) -> idf::esp_lcd_rgb_timing_t {
-        //Timings
         let mut timings =
             unsafe { std::mem::MaybeUninit::<idf::esp_lcd_rgb_timing_t>::zeroed().assume_init() };
         timings.pclk_hz = hz;
@@ -315,34 +293,8 @@ impl GT911 {
         Self { driver: i2c }
     }
     pub fn read_touch(&mut self) -> Option<(u16, u16)> {
-        //         const GT911_ADDRESS: u8 = 0x14;
-        //         const STATUS_ADDRESS: u16 = 0x814E;
-        //         let mut status_reg = [0u8; 1];
-        //         if let Err(_err) = self.i2c_read_reg(GT911_ADDRESS, STATUS_ADDRESS, &mut status_reg) {
-        //             return None;
-        //         }
-        //
-        //         let status = status_reg[0];
-        //         let buffer_status = status & 0x80;
-        //         let number_of_touches = status & 0x0F;
-        //         if buffer_status == 0 || number_of_touches == 0 {
-        //             let _ = self.i2c_write_reg(GT911_ADDRESS, STATUS_ADDRESS, 0);
-        //             return None;
-        //         }
-        //
-        //         let mut coord_buf = [0u8; 4];
-        //         if let Ok(_) = self.i2c_read_reg(GT911_ADDRESS, 0x8150, &mut coord_buf) {
-        //             let x = u16::from_le_bytes([coord_buf[0], coord_buf[1]]);
-        //             let y = u16::from_le_bytes([coord_buf[2], coord_buf[3]]);
-        //             let _ = self.i2c_write_reg(GT911_ADDRESS, 0x814E, 0);
-        //             return Some((x, y));
-        //         }
-        //         let _ = self.i2c_write_reg(GT911_ADDRESS, STATUS_ADDRESS, 0);
-        //         None
         const STATUS_ADDRESS: u16 = 0x814E;
         let mut status_reg = [0u8; 1];
-
-        // Пробуем сначала 0x5D (адрес по умолчанию после сброса CH422G), затем 0x14
         let gt911_addr = if self
             .i2c_read_reg(0x5D, STATUS_ADDRESS, &mut status_reg)
             .is_ok()

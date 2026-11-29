@@ -5,7 +5,8 @@ use display::security::{BROKER_URL, PASSWORD, SDDI};
 use display::ui::GlobalLightControllGroups;
 use display::ui::{GlobalConnectionsStatus, MainWindow};
 use display::wifi::Wifi;
-use display::{bmp_block, sdcard, sdlog, timer_block, to_lcd, wifi_step, yandex_weather_block};
+use display::yandex_weather::yandex_weather_block;
+use display::{bmp_block, sdcard, sdlog, timer_block, to_lcd, wifi_step};
 use display::{owners_group_2, sntp};
 use display::{switchers_group_2, ui_global_callback};
 use esp_idf_hal::delay::FreeRtos;
@@ -59,12 +60,9 @@ fn main() -> anyhow::Result<()> {
     let mut display = Display::default(i2c.clone());
     sdcard::init(i2c.clone(), spi_driver)?;
     sdlog::init("/sdcard/log.txt", log::LevelFilter::Info)?;
-    println!("[READING_FROM_CARD]");
-    sdcard::read_sdcard_lines("/sdcard/log.txt")?;
     //------------------------------------------------------------------------//
     //SlintMainWindow
     let ui = MainWindow::new().unwrap();
-    ui.set_is_loading(true);
     //-------------------------------------------------//
     //---------------------_WIFI_----------------------//
     info!("Инициализация Wi-Fi...");
@@ -75,15 +73,9 @@ fn main() -> anyhow::Result<()> {
             .set_auth_method(AuthMethod::WPA2Personal)
     });
     wifi.show_connection(|w| {
-        let _ = wifi_step!("Подключение к Wi-Fi... ", w.start(), display, ui);
-        if wifi_step!("Поиск сети...", w.connect(), display, ui).is_ok() {
-            if wifi_step!(
-                "Получение IP-адреса (DHCP)...",
-                w.wait_netif_up(),
-                display,
-                ui
-            )
-            .is_ok()
+        let _ = wifi_step!("Подключение к Wi-Fi... ", w.start());
+        if wifi_step!("Поиск сети...", w.connect()).is_ok() {
+            if wifi_step!("Получение IP-адреса (DHCP)...", w.wait_netif_up()).is_ok()
             {
                 if let Ok(ip_info) = w.wifi().sta_netif().get_ip_info() {
                     info!("Ip: {:?}", ip_info.ip);
@@ -96,17 +88,16 @@ fn main() -> anyhow::Result<()> {
                         .set_wifi_status("online".into());
                     //--------------------_LocalData_------------------//
                     info!("Инициализация времени...");
-                    sntp!("MSK-3", 10, display, ui);
+                    sntp!("MSK-3", 10);
                 }
             };
         }
     });
-    ui.set_is_loading(false);
     //-------------------------------------------------//
     display.update();
-    let _timer = timer_block(ui.as_weak());
-    let _ui_timer_bmp = bmp_block(ui.as_weak(), i2c.clone());
-    // let _weather = yandex_weather_block(ui.as_weak());
+    timer_block(ui.as_weak());
+    bmp_block(ui.as_weak(), i2c.clone());
+    yandex_weather_block(ui.as_weak());
     //-------------------------------------------------//
     let client = Arc::new(Mutex::new(MqttClientManager::new(
         BROKER_URL,
