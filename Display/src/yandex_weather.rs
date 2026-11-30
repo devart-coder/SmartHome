@@ -85,8 +85,8 @@ impl YandexWeatherFact {
             }
             response_data.extend_from_slice(&buf[..bytes_read]);
         }
-
-        let body_str = std::str::from_utf8(&buf)?;
+        let respons_data_array = response_data.as_slice();
+        let body_str = std::str::from_utf8(respons_data_array)?;
         Ok(body_str.to_string())
     }
     pub fn parse(string: &String) -> Result<Self, Box<dyn std::error::Error>> {
@@ -294,9 +294,7 @@ impl<'a> YandexWeatherForeCasts {
     ) -> Result<(ForeCastsData, ForeCastsData), Box<dyn std::error::Error>> {
         let mut answer = (ForeCastsData::default(), ForeCastsData::default());
         let parsed_string: JsonValue = string.parse()?;
-        println!("{:#?}", parsed_string);
         if let JsonValue::Array(result) = &parsed_string["forecasts"] {
-            info!("forecasts_len: {}", result.len());
             let closer = |value: &JsonValue| match value {
                 JsonValue::Object(value) => {
                     let daytime = value
@@ -695,16 +693,16 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) {
                                     println!("Ошибка получения погоды: {}", e);
                                 }
                             }
-                            // match YandexWeatherForeCasts::parse(&result) {
-                            //     Ok(v) => {
-                            //         let (_today, _tomorrow) = v;
-                            //         // println!("{:#?}", today);
-                            //         // println!("{:#?}", tomorrow);
-                            //     }
-                            //     Err(e) => {
-                            //         println!("Ошибка получения погоды: {}", e);
-                            //     }
-                            // }
+                            match YandexWeatherForeCasts::parse(&result) {
+                                Ok(v) => {
+                                    let (_today, _tomorrow) = v;
+                                    // println!("{:#?}", today);
+                                    // println!("{:#?}", tomorrow);
+                                }
+                                Err(e) => {
+                                    println!("Ошибка получения погоды: {}", e);
+                                }
+                            }
                         }
                         Err(e) => error!("{}", e),
                     }
