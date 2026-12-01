@@ -110,7 +110,7 @@ fn main() -> anyhow::Result<()> {
             ..Default::default()
         },
     )));
-    client.lock().unwrap().run();
+    client.lock().unwrap().run_with_ui(ui.as_weak());
     switchers_group_2!(client, ui);
     owners_group_2!(client, ui);
 

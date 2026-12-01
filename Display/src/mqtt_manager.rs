@@ -1,5 +1,5 @@
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, mpsc},
     thread,
 };
 
@@ -7,8 +7,12 @@ use esp_idf_svc::mqtt::client::{
     EspMqttClient, EspMqttConnection, EventPayload, MqttClientConfiguration, QoS,
 };
 use log::{info, warn};
+use slint::{ComponentHandle, Weak};
 
-use crate::security::LightSubscriptions;
+use crate::{
+    security::LightSubscriptions,
+    ui::{self, MainWindow},
+};
 
 pub enum MqttClientConnectionStatus {
     Connected,
@@ -135,5 +139,91 @@ impl MqttClientManager {
             }
         };
         thread::spawn(connection_handle);
+    }
+    pub fn run_with_ui(&self, ui_ref: Weak<MainWindow>) {
+        let con_guard = self.connection.clone();
+        let cli_guard = self.client.clone();
+        let (tx, rx) = mpsc::sync_channel::<String>(1);
+        // "connected","disconnected", "connecting",
+        let connection_handle = move || {
+            let mut counter = 0;
+            let mut con = match con_guard.lock().unwrap().take() {
+                Some(c) => c,
+                None => {
+                    log::error!("Соединение уже запущено или не инициализировано");
+                    return;
+                }
+            };
+            while let Ok(event) = con.next() {
+                match event.payload() {
+                    EventPayload::Connected(_) => {
+                        let cli_guard = cli_guard.clone();
+                        info!("Успешно подключились к mqtt брокеру!");
+                        if let Err(e) = tx.send("connected".into()) {
+                            log::error!("Не удалось отправить сообщение {e}");
+                        }
+                        counter = 0;
+                        let subscribe = move || {
+                            let topics = vec![
+                                LightSubscriptions::ControllRoom.topic(),
+                                LightSubscriptions::ControllRoom.topic_with_ownership(),
+                                LightSubscriptions::Restroom.topic(),
+                                LightSubscriptions::Restroom.topic_with_ownership(),
+                                LightSubscriptions::Bathroom.topic(),
+                                LightSubscriptions::Bathroom.topic_with_ownership(),
+                                LightSubscriptions::Breakroom.topic(),
+                                LightSubscriptions::Breakroom.topic_with_ownership(),
+                            ];
+                            for topic in topics {
+                                match cli_guard.lock().unwrap().as_mut() {
+                                    Some(c) => {
+                                        let result = c.subscribe(topic.as_str(), QoS::AtLeastOnce);
+                                        match result {
+                                            Err(e) => {
+                                                log::error!(
+                                                    "Не удалось подписаться на топик {topic}: {:?}",
+                                                    e
+                                                )
+                                            }
+                                            Ok(_) => info!("Успешная подписка на топик: {topic}"),
+                                        }
+                                    }
+                                    None => {}
+                                };
+                            }
+                        };
+                        thread::spawn(subscribe);
+                    }
+                    EventPayload::Disconnected => {
+                        counter += 1;
+                        warn!("Потеряно соединение с MQTT-брокером");
+                        info!("Попытка переподключения {counter}...");
+                        if let Err(e) = tx.send("connecting".into()) {
+                            log::error!("Не удалось отправить сообщение {e}");
+                        }
+                        if counter >= 5 {
+                            log::error!("Сбой соединения");
+                            if let Err(e) = tx.send("disconnected".into()) {
+                                log::error!("Не удалось отправить сообщение {e}");
+                            }
+                            *cli_guard.lock().unwrap() = None;
+                            return;
+                        }
+                    }
+                    EventPayload::Error(e) => {
+                        log::error!("Error: {e}");
+                    }
+                    _ => {}
+                }
+            }
+        };
+        thread::spawn(connection_handle);
+        if let Ok(value) = rx.recv() {
+            info!("Принял сообщение: {value}");
+            ui_ref
+                .unwrap()
+                .global::<ui::GlobalConnectionsStatus>()
+                .set_mqtt_status(value.into());
+        };
     }
 }
