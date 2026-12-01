@@ -3,11 +3,6 @@ import { GlobalWeather } from "../global/global_main_tab.slint";
 import { Theme } from "../global/themes.slint";
 
 export component YandexWeatherFact inherits Rectangle{
-    private property <brush> background_color_sunny: #D97724;
-    private property <brush> background_color_cloudy: #1E1F24;
-    private property <brush> background_color_rain: #0F172A;
-    private property <brush> background_color_snow: #111C24;
-    private property <brush> background_default: #0F121A;
     in property <length> popup_x;
     in property <length> popup_y;
     border-radius: Theme.border-radius;
@@ -21,22 +16,7 @@ export component YandexWeatherFact inherits Rectangle{
             border-radius: Theme.border-radius;
             border-width: Theme.border-width;
             border-color: Theme.border-color;
-            background: GlobalWeather.weather_status == "online" ?
-                    (
-                        GlobalWeather.weather.status == "clear" ? background_color_sunny : // 1. Солнечно
-                        (GlobalWeather.weather.status == "partly-cloudy" ||
-                            GlobalWeather.weather.status == "cloudy" ||
-                            GlobalWeather.weather.status == "overcast") ? background_color_cloudy : // 2. Облачно
-                        (GlobalWeather.weather.status == "light-rain" ||
-                            GlobalWeather.weather.status == "rain" ||
-                            GlobalWeather.weather.status == "heavy-rain" ||
-                            GlobalWeather.weather.status == "showers" ||
-                            GlobalWeather.weather.status == "thunderstorm" ||
-                            GlobalWeather.weather.status == "thunderstorm-with-rain" ||
-                            GlobalWeather.weather.status == "hail" ||
-                            GlobalWeather.weather.status == "thunderstorm-with-hail") ? background_color_rain : // 3. Дождь/Гроза
-                        background_color_snow
-                    ) : background_default;
+            background: Theme.background-color;
             VerticalLayout {
                 padding: 10px;
                 Rectangle {
@@ -116,12 +96,9 @@ export component YandexWeatherFact inherits Rectangle{
                             font-size: 14px;
                             horizontal-alignment: start;
                         }
+                        if(GlobalWeather.weather.prec-type.to-uppercase() == "без осадков"):
                         Text {
-                            visible: GlobalWeather.weather.prec-type.to-uppercase()
-                            == "без осадков"? false:true;
-                            text:
-                                "Тип осадков: " +
-                                GlobalWeather.weather.prec-type;
+                            text: "Тип осадков: " + GlobalWeather.weather.prec-type;
                             color: Theme.text-color;
                             font-size: 14px;
                             horizontal-alignment: start;
@@ -214,22 +191,9 @@ export component YandexWeatherFact inherits Rectangle{
             GlobalWeather.weather.status == "hail" ? "🪨" :
             GlobalWeather.weather.status == "thunderstorm" ? "⚡" :
             "🌙";
-        color:
-            GlobalWeather.weather.status == "sunny" ? background_color_sunny :
-            (GlobalWeather.weather.status == "partly-cloudy" ||
-                GlobalWeather.weather.status == "cloudy" ||
-                GlobalWeather.weather.status == "overcast") ? background_color_cloudy.darker(0.4) : // 2. Облачно
-            (GlobalWeather.weather.status == "light-rain" ||
-                GlobalWeather.weather.status == "rain" ||
-                GlobalWeather.weather.status == "heavy-rain" ||
-                GlobalWeather.weather.status == "showers" ||
-                GlobalWeather.weather.status == "thunderstorm" ||
-                GlobalWeather.weather.status == "thunderstorm-with-rain" ||
-                GlobalWeather.weather.status == "thunderstorm-with-hail") ?
-                background_color_rain.darker(0.4) :
-            background_color_snow.darker(0.4);
+        color: Theme.background-color.darker(0.5);
         }
-    touch_wind := TouchArea {
+    if (GlobalWeather.weather_status != "offline"): TouchArea {
         clicked => { my_popup.show(); }
     }
     VerticalLayout {
@@ -244,75 +208,153 @@ export component YandexWeatherFact inherits Rectangle{
         Rectangle {
             border-radius: Theme.border-radius;
             vertical-stretch: 1;
-            Text {
-                visible: GlobalWeather.weather_status == "offline" ? true:false;
-                font-size: 50px;
-                color:Theme.text-color;
+            if (GlobalWeather.weather_status == "offline"):Image {
+                colorize:Theme.text-color;
                 width: 50%;
                 height: 50%;
-                text: "🔌";
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                source: @image-url("../icons/globe-x.svg");
             }
-            VerticalLayout {
-                visible: GlobalWeather.weather_status == "online" ? true:false;
+            if(GlobalWeather.weather_status == "online"):VerticalLayout {
                 spacing:10px;
                 padding: 10px;
-                Text {
-                    horizontal-alignment: center;
-                    color: Theme.text-color;
-                    text: GlobalWeather.weather.condition +
-                    (
-                        GlobalWeather.weather.status == "clear" ? " ☀️" :
-                        GlobalWeather.weather.status == "partly-cloudy" ||
-                        GlobalWeather.weather.status == "cloudy" ? " ⛅" :
-                        GlobalWeather.weather.status == "overcast" ? " ☁️" :
-                        GlobalWeather.weather.status == "light-rain" ||
-                        GlobalWeather.weather_status == "rain" ? " 🌧️" :
-                        GlobalWeather.weather.status == "thunderstorm-with-hail" ||
-                        GlobalWeather.weather.status == "thunderstorm-with-rain" ||
-                        GlobalWeather.weather.status == "heavy-rain"  ? " ⛈️" :
-                        GlobalWeather.weather.status == "showers" ? " 🌊" :
-                        GlobalWeather.weather.status == "light-snow" ||
-                        GlobalWeather.weather.status == "snow" ? " ❄️" :
-                        GlobalWeather.weather.status == "snow-showers" ? " ☃️" :
-                        GlobalWeather.weather.status == "hail" ? " 🪨" :
-                        GlobalWeather.weather.status == "thunderstorm" ? " ⚡" :
-                        ""
-                    );
-                    font-size: 16px;
+                HorizontalLayout {
+                    HorizontalLayout {
+                        spacing:10px;
+                        Text {
+                            horizontal-alignment: center;
+                            color: Theme.text-color;
+                            text: GlobalWeather.weather.condition;
+                            font-size: 16px;
+                        }
+                        Image {
+                            source:
+                            GlobalWeather.weather.status == "clear" ?
+                            @image-url("../icons/sun.svg") :
+                            GlobalWeather.weather.status == "partly-cloudy" ||
+                            GlobalWeather.weather.status == "cloudy" ?
+                            @image-url("../icons/cloud.svg") :
+                            // GlobalWeather.weather.status == "overcast" ? " ☁️" :
+                            GlobalWeather.weather.status == "light-rain" ||
+                            GlobalWeather.weather_status == "rain" ?
+                            @image-url("../icons/cloud-hail.svg") :
+                            GlobalWeather.weather.status == "thunderstorm-with-hail" ||
+                            GlobalWeather.weather.status == "thunderstorm-with-rain" ||
+                            GlobalWeather.weather.status == "thunderstorm" ?
+                            @image-url("../icons/cloud-lightning.svg") :
+                            // GlobalWeather.weather.status == "showers" ? " 🌊" :
+                            GlobalWeather.weather.status == "light-snow"   ||
+                            GlobalWeather.weather.status == "snow-showers" ||
+                            GlobalWeather.weather.status == "snow" ?
+                            @image-url("../icons/cloud-snow.svg") :
+                            GlobalWeather.weather.status == "heavy-rain"  ?
+                            @image-url("../icons/cloud-drizzle.svg") :
+                            // GlobalWeather.weather.status == "hail" ?
+                            // " 🪨":
+                            // @image-url("../icons/cloud-drizzle.svg")
+                            // :
+                           @image-url("../icons/cloud-exclamation-point.svg");
+                           height: 16px;
+                           width: 16px;
+                           colorize: Theme.text-color;
+                        }
+                    }
                 }
                 Text {
                     horizontal-alignment: center;
                     color: Theme.text-color;
-                    text: "🌡️ " + GlobalWeather.weather.temp + " °C (" + GlobalWeather.weather.feels-like + " °C)";
+                    text: "🌡️ " + GlobalWeather.weather.temp + " °C ("
+                    + GlobalWeather.weather.feels-like + " °C)";
                     font-size: 16px;
                 }
-                Text {
-                    horizontal-alignment: center;
-                    color: Theme.text-color;
-                    text: "💧 " + GlobalWeather.weather.humidity + " %";
-                    font-size: 16px;
-                }
-                Text {
-                    horizontal-alignment: center;
-                    color: Theme.text-color;
-                    text:
-                        GlobalWeather.weather.prec-type == "Без осадков" ?
-                        GlobalWeather.weather.prec-type : GlobalWeather.weather.prec-type + " ("+ GlobalWeather.weather.prec-prob + " %)";
-                    font-size: 16px;
-                }
-                Text {
-                    color: Theme.text-color;
-                    horizontal-alignment: center;
-                    text: "💨 " + GlobalWeather.weather.wind-speed + " м/с";
-                    font-size: 16px;
-                }
+                GridLayout {
+                        spacing: 10px;
+                        Row {
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text {
+                                    color: Theme.text-color;
+                                    text: "💧 " + GlobalWeather.weather.humidity + " %";
+                                    font-size: 16px;
+                                }
+                            }
+                            HorizontalLayout{
+                                spacing: 10px;
+                                    // GlobalWeather.weather.cloudness == "0"  ? "Ясно":
+                                    // GlobalWeather.weather.cloudness == "1"||
+                                    // GlobalWeather.weather.cloudness == "2" ? "Малооблачно":
+                                    // GlobalWeather.weather.cloudness == "3"||
+                                    // GlobalWeather.weather.cloudness == "4" ? "Переменная облачность":
+                                    // GlobalWeather.weather.cloudness == "5"||
+                                    // GlobalWeather.weather.cloudness == "6"||
+                                    // GlobalWeather.weather.cloudness == "7" ? "С прояснениями":
+                                    // GlobalWeather.weather.cloudness == "8" ? "Пасмурно";
+                                Image {
+                                    source:@image-url("../icons/wind.svg");
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: Theme.text-color;
+                                }
+                                Text {
+                                    text: GlobalWeather.weather.prec-prob + " %";
+                                    color: Theme.text-color;
+                                    font-size: 16px;
+                                    horizontal-alignment: start;
+                                }
+                            }
+                        }
+                        Row {
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Image {
+                                    source:@image-url("../icons/wind.svg");
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: Theme.text-color;
+                                }
+                                Text {
+                                    color: Theme.text-color;
+                                    horizontal-alignment: center;
+                                    text: GlobalWeather.weather.wind-speed + " м/с";
+                                    font-size: 16px;
+                                }
+                                Rectangle {}
+                            }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Image {
+                                    source:@image-url("../icons/zap.svg");
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: GlobalWeather.weather.is_thunder!="true"?
+                                    Theme.text-color.darker(1.5): Theme.text-color;
+                                }
+                                Rectangle {}
+                            }
+                        }
+                    }
                 Rectangle {}
             }
         }
+        timer:=Timer {
+            property <int> seconds_left: 45 * 60;
+            property <int> secs:Math.mod(seconds_left,60);
+            running: true;
+            interval: 1s;
+            triggered => {
+                if (seconds_left > 0) {
+                    seconds_left -= 1;
+                }
+                if (seconds_left == 0) {
+                    seconds_left = 45 * 60;
+                }
+            }
+        }
         Text {
-            text: "Обновится через ";
+            text: "Обновится через\n"
+            + Math.floor(timer.seconds_left/60)
+            + " : " + (timer.secs<10 ? "0":"") + timer.secs;
             font-size: 12px;
             horizontal-alignment: center;
             color: Theme.text-color;
