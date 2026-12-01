@@ -5,7 +5,7 @@ use esp_idf_svc::http::{
     client::{Configuration, EspHttpConnection},
 };
 use log::{error, info};
-use slint::{ComponentHandle, SharedString, Timer, ToSharedString, Weak};
+use slint::{ComponentHandle, Image, SharedString, Timer, ToSharedString, Weak};
 use std::time::Duration;
 use tinyjson::JsonValue;
 
@@ -265,20 +265,6 @@ impl YandexWeatherFact {
             "thunderstorm-with-rain" => "Дождь с грозой".to_shared_string(),
             "thunderstorm-with-hail" => "Гроза с градом".to_shared_string(),
             _ => code.to_shared_string(), // Если код неизвестен, возвращаем его как есть
-        }
-    }
-    pub fn translate_wind_dir(dir: &SharedString) -> SharedString {
-        match dir.as_str() {
-            "nw" => "↖".to_shared_string(),
-            "n" => "↑".to_shared_string(),
-            "ne" => "↗".to_shared_string(),
-            "e" => "→".to_shared_string(),
-            "se" => "↘".to_shared_string(),
-            "s" => "↓".to_shared_string(),
-            "sw" => "↙".to_shared_string(),
-            "w" => "←".to_shared_string(),
-            "c" => "☉".to_shared_string(),
-            _ => dir.to_shared_string(),
         }
     }
 }
@@ -682,9 +668,7 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) {
                                         pressure_pa: w.pressure_pa,
                                         season: w.season.into(),
                                         temp: w.temp,
-                                        wind_dir: YandexWeatherFact::translate_wind_dir(
-                                            &w.wind_dir,
-                                        ),
+                                        wind_dir: w.wind_dir.into(),
                                         wind_gust: w.wind_gust.into(),
                                         wind_speed: w.wind_speed.into(),
                                     });
