@@ -1,4 +1,4 @@
-import { VerticalBox, HorizontalBox, GroupBox } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, GroupBox, GridBox } from "std-widgets.slint";
 import { GlobalWeather } from "../global/global_main_tab.slint";
 import { Theme } from "../global/themes.slint";
 
@@ -22,11 +22,15 @@ export component YandexWeatherFact inherits Rectangle{
                 Rectangle {
                     background: Theme.background-color.brighter(0.5);
                     border-radius: Theme.border-radius;
-                    Text {
-                        text: "Детальная информация";
-                        color: Theme.text-color;
-                        font-size: 16px;
-                        horizontal-alignment: center;
+                    HorizontalLayout {
+                        padding-top: 5px;
+                        padding-bottom: 5px;
+                        Text {
+                            text: "Детальная информация";
+                            color: Theme.text-color;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                        }
                     }
                 }
                 //Общая информаци
@@ -193,17 +197,39 @@ export component YandexWeatherFact inherits Rectangle{
             "🌙";
         color: Theme.background-color.darker(0.5);
         }
+    timer:=Timer {
+        property <int> seconds_left: 45 * 60;
+        property <int> secs:Math.mod(seconds_left,60);
+        running: true;
+        interval: 1s;
+        triggered => {
+            if (seconds_left > 0) {
+                seconds_left -= 1;
+            }
+            if (seconds_left == 0) {
+                seconds_left = 45 * 60;
+            }
+        }
+    }
     if (GlobalWeather.weather_status != "offline"): TouchArea {
         clicked => { my_popup.show(); }
     }
     VerticalLayout {
         padding: 10px;
         spacing: 10px;
-        Text {
-            color: Theme.text-color;
-            horizontal-alignment: center;
-            text: "Погода";
-            font-size: 20px;
+        Rectangle {
+            background: Theme.background-color.brighter(0.5);
+            border-radius: Theme.border-radius;
+            HorizontalLayout {
+                padding-top: 5px;
+                padding-bottom: 5px;
+                Text {
+                    color: Theme.text-color;
+                    horizontal-alignment: center;
+                    text: "Погода";
+                    font-size: 20px;
+                }
+            }
         }
         Rectangle {
             border-radius: Theme.border-radius;
@@ -217,10 +243,10 @@ export component YandexWeatherFact inherits Rectangle{
                 source: @image-url("../icons/globe-x.svg");
             }
             if(GlobalWeather.weather_status == "online"):VerticalLayout {
-                spacing:10px;
-                padding: 10px;
-                HorizontalLayout {
+                    spacing:10px;
+                    alignment: center;
                     HorizontalLayout {
+                        alignment: center;
                         spacing:10px;
                         Text {
                             horizontal-alignment: center;
@@ -229,135 +255,114 @@ export component YandexWeatherFact inherits Rectangle{
                             font-size: 16px;
                         }
                         Image {
+                            height: 16px;
+                            width: 16px;
+                            colorize: Theme.text-color;
+                            horizontal-alignment: left;
                             source:
-                            GlobalWeather.weather.status == "clear" ?
-                            @image-url("../icons/sun.svg") :
-                            GlobalWeather.weather.status == "partly-cloudy" ||
-                            GlobalWeather.weather.status == "cloudy" ?
-                            @image-url("../icons/cloud.svg") :
-                            // GlobalWeather.weather.status == "overcast" ? " ☁️" :
-                            GlobalWeather.weather.status == "light-rain" ||
-                            GlobalWeather.weather_status == "rain" ?
-                            @image-url("../icons/cloud-hail.svg") :
-                            GlobalWeather.weather.status == "thunderstorm-with-hail" ||
-                            GlobalWeather.weather.status == "thunderstorm-with-rain" ||
-                            GlobalWeather.weather.status == "thunderstorm" ?
-                            @image-url("../icons/cloud-lightning.svg") :
-                            // GlobalWeather.weather.status == "showers" ? " 🌊" :
-                            GlobalWeather.weather.status == "light-snow"   ||
-                            GlobalWeather.weather.status == "snow-showers" ||
-                            GlobalWeather.weather.status == "snow" ?
-                            @image-url("../icons/cloud-snow.svg") :
-                            GlobalWeather.weather.status == "heavy-rain"  ?
-                            @image-url("../icons/cloud-drizzle.svg") :
-                            // GlobalWeather.weather.status == "hail" ?
-                            // " 🪨":
-                            // @image-url("../icons/cloud-drizzle.svg")
-                            // :
-                           @image-url("../icons/cloud-exclamation-point.svg");
-                           height: 16px;
-                           width: 16px;
-                           colorize: Theme.text-color;
+                                GlobalWeather.weather.status == "clear" ?
+                                @image-url("../icons/sun.svg") :
+                                GlobalWeather.weather.status == "partly-cloudy" ||
+                                GlobalWeather.weather.status == "cloudy" ||
+                                GlobalWeather.weather.status == "overcast" ?
+                                @image-url("../icons/cloud.svg") :
+                                GlobalWeather.weather.status == "light-rain" ||
+                                GlobalWeather.weather.status == "showers" ||
+                                GlobalWeather.weather_status == "rain" ?
+                                @image-url("../icons/cloud-hail.svg") :
+                                GlobalWeather.weather.status == "thunderstorm-with-hail" ||
+                                GlobalWeather.weather.status == "thunderstorm-with-rain" ||
+                                GlobalWeather.weather.status == "thunderstorm" ?
+                                @image-url("../icons/cloud-lightning.svg") :
+                                GlobalWeather.weather.status == "light-snow"   ||
+                                GlobalWeather.weather.status == "snow-showers" ||
+                                GlobalWeather.weather.status == "snow" ?
+                                @image-url("../icons/cloud-snow.svg") :
+                                GlobalWeather.weather.status == "hail"  ||
+                                GlobalWeather.weather.status == "heavy-rain"  ?
+                                @image-url("../icons/cloud-drizzle.svg") :
+                                @image-url("../icons/cloud-exclamation-point.svg");
                         }
                     }
-                }
-                Text {
-                    horizontal-alignment: center;
-                    color: Theme.text-color;
-                    text: "🌡️ " + GlobalWeather.weather.temp + " °C ("
-                    + GlobalWeather.weather.feels-like + " °C)";
-                    font-size: 16px;
-                }
-                GridLayout {
-                        spacing: 10px;
-                        Row {
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Text {
-                                    color: Theme.text-color;
-                                    text: "💧 " + GlobalWeather.weather.humidity + " %";
-                                    font-size: 16px;
+                    Text {
+                        horizontal-alignment: center;
+                        color: Theme.text-color;
+                        text: "🌡️ " + GlobalWeather.weather.temp + " °C ("
+                        + GlobalWeather.weather.feels-like + " °C)";
+                        font-size: 16px;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        GridLayout {
+                            spacing: 10px;
+                            Row {
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 10px;
+                                    Text {
+                                        color: Theme.text-color;
+                                        text: "💧 " + GlobalWeather.weather.humidity + " %";
+                                        font-size: 16px;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 10px;
+                                    Image {
+                                        source: @image-url("../icons/wind.svg");
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-color;
+                                    }
+                                    Text {
+                                        color: Theme.text-color;
+                                        text: GlobalWeather.weather.wind-speed;
+                                        font-size: 16px;
+                                    }
                                 }
                             }
-                            HorizontalLayout{
-                                spacing: 10px;
-                                    // GlobalWeather.weather.cloudness == "0"  ? "Ясно":
-                                    // GlobalWeather.weather.cloudness == "1"||
-                                    // GlobalWeather.weather.cloudness == "2" ? "Малооблачно":
-                                    // GlobalWeather.weather.cloudness == "3"||
-                                    // GlobalWeather.weather.cloudness == "4" ? "Переменная облачность":
-                                    // GlobalWeather.weather.cloudness == "5"||
-                                    // GlobalWeather.weather.cloudness == "6"||
-                                    // GlobalWeather.weather.cloudness == "7" ? "С прояснениями":
-                                    // GlobalWeather.weather.cloudness == "8" ? "Пасмурно";
-                                Image {
-                                    source:@image-url("../icons/wind.svg");
-                                    width: 16px;
-                                    height: 16px;
-                                    colorize: Theme.text-color;
+                            Row {
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 10px;
+                                    Image {
+                                        source: @image-url("../icons/wind.svg");
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: Theme.text-color;
+                                    }
+                                    Text {
+                                        text: GlobalWeather.weather.prec-prob + " %";
+                                        color: Theme.text-color;
+                                        font-size: 16px;
+                                    }
                                 }
-                                Text {
-                                    text: GlobalWeather.weather.prec-prob + " %";
-                                    color: Theme.text-color;
-                                    font-size: 16px;
-                                    horizontal-alignment: start;
-                                }
-                            }
-                        }
-                        Row {
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Image {
-                                    source:@image-url("../icons/wind.svg");
-                                    width: 16px;
-                                    height: 16px;
-                                    colorize: Theme.text-color;
-                                }
-                                Text {
-                                    color: Theme.text-color;
-                                    horizontal-alignment: center;
-                                    text: GlobalWeather.weather.wind-speed + " м/с";
-                                    font-size: 16px;
-                                }
-                                Rectangle {}
-                            }
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Image {
-                                    source:@image-url("../icons/zap.svg");
-                                    width: 16px;
-                                    height: 16px;
-                                    colorize: GlobalWeather.weather.is_thunder!="true"?
-                                    Theme.text-color.darker(1.5): Theme.text-color;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 10px;
+                                    Image {
+                                        source: @image-url("../icons/zap.svg");
+                                        width: 16px;
+                                        height: 16px;
+                                        colorize: GlobalWeather.weather.is_thunder != "true" ?
+                                            Theme.text-color.darker(1.5) : Theme.text-color;
+                                    }
                                 }
                                 Rectangle {}
                             }
                         }
                     }
-                Rectangle {}
-            }
-        }
-        timer:=Timer {
-            property <int> seconds_left: 45 * 60;
-            property <int> secs:Math.mod(seconds_left,60);
-            running: true;
-            interval: 1s;
-            triggered => {
-                if (seconds_left > 0) {
-                    seconds_left -= 1;
-                }
-                if (seconds_left == 0) {
-                    seconds_left = 45 * 60;
+                    Rectangle {}
                 }
             }
-        }
-        Text {
-            text: "Обновится через\n"
-            + Math.floor(timer.seconds_left/60)
-            + " : " + (timer.secs<10 ? "0":"") + timer.secs;
-            font-size: 12px;
-            horizontal-alignment: center;
-            color: Theme.text-color;
-        }
+            Text {
+                text: "Обновится через\n"
+                + Math.floor(timer.seconds_left/60)
+                + " : " + (timer.secs<10 ? "0":"") + timer.secs;
+                font-size: 12px;
+                horizontal-alignment: center;
+                color: Theme.text-color;
+            }
     }
+
 }
