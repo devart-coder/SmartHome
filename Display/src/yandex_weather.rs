@@ -62,7 +62,7 @@ impl YandexWeatherFact {
         lon: &str,
     ) -> Result<String, Box<dyn std::error::Error>> {
         let url = format!(
-            "https://api.weather.yandex.ru/v2/forecast?lat={}&lon={}&lang=ru_RU&hours=false&extra=false",
+            "https://api.weather.yandex.ru/v2/forecast?lat={}&lon={}&lang=ru_RU&extra=false",
             lat, lon
         );
         let headers = [
@@ -638,7 +638,7 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) {
             const LON: &str = "34.3539";
             let config = Configuration {
                 timeout: Some(Duration::from_secs(10)),
-                buffer_size: Some(1024 * 8),
+                buffer_size: Some(1024 * 2),
                 buffer_size_tx: Some(512 * 2),
                 ..Default::default()
             };
@@ -679,9 +679,9 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) {
                             }
                             match YandexWeatherForeCasts::parse(&result) {
                                 Ok(v) => {
-                                    let (_today, _tomorrow) = v;
-                                    // println!("{:#?}", today);
-                                    // println!("{:#?}", tomorrow);
+                                    let (today, tomorrow) = v;
+                                    println!("{:#?}", today);
+                                    println!("{:#?}", tomorrow);
                                 }
                                 Err(e) => {
                                     println!("Ошибка получения погоды: {}", e);

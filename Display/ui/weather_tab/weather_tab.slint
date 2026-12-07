@@ -1,29 +1,64 @@
 import { HorizontalBox, VerticalBox, ScrollView } from "std-widgets.slint";
 import {Theme} from "../global/themes.slint";
-// import { Weather, CastsHourse } from "../global/global_weather_tab.slint";
+import { Weather, CastsHourse} from "../global/global_weather_tab.slint";
 export component WeatherTab inherits Rectangle{
-    // // in property <[CastsHourse]> hourse:Weather.details.toda;
-    // VerticalBox {
-    //     padding: 16px;
-    //     spacing: 8px;
-    //     HorizontalBox {
-    //         Text { text: "Время"; color: Theme.text-color; width: 70px; font-weight: 700; }
-    //         Text { text: "Небо"; color: Theme.text-color; width: 60px; font-weight: 700; }
-    //         Text { text: "Темп."; color: Theme.text-color; width: 70px; font-weight: 700; }
-    //         Text { text: "Осадки"; color: Theme.text-color; width: 80px; font-weight: 700; }
-    //         Text { text: "Ветер"; color: Theme.text-color; font-weight: 700; }
-    //     }
-    //     Rectangle { height: 1px; background: #45475a; }
-    //     ScrollView {
-    //         VerticalBox {
-    //             for casts[i] in Weather.details.today.hourse: HorizontalBox{
-    //                 Text { text: casts.hour; color: Theme.text-color; width: 70px; font-weight: 700; }
-    //                 Text { text: casts.cloudness; color: Theme.text-color; width: 60px; font-weight: 700; }
-    //                 Text { text: casts.temp; color: Theme.text-color; width: 70px; font-weight: 700; }
-    //                 Text { text: casts.condition; color: Theme.text-color; width: 60px; font-weight: 700; }
-    //                 Text { text: casts.wind-speed; color: Theme.text-color; width: 60px; font-weight: 700; }
-    //             }
-    //         }
-    //     }
-    // }
+    VerticalBox {
+        padding: 16px;
+        spacing: 8px;
+        Flickable {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            VerticalBox {
+                spacing: 10px;
+                alignment: start;
+                HorizontalBox {
+                    Text { text: "Время"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Облачность"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Температура"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Влажность"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Гроза"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "УФ"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Направление ветра"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Скорость ветра"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Порыв ветра"; color: Theme.text-color;}
+                    Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    Text { text: "Угол движения ветра"; color: Theme.text-color;}
+                }
+                Rectangle { height: 1px; background: Theme.text-color; }
+                // Rectangle {}
+                // VerticalBox {
+                    for casts[i] in Weather.details.today.hourse: HorizontalBox{
+                        Text { text: casts.hour; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.cloudness; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.temp; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.humidity; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.is-thunder==true?"Да":"Нет"; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.uv-index; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.wind-dir; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.wind-speed; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.wind-gust; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                        Text { text: casts.wind-angle; color: Theme.text-color;}
+                        Rectangle {width: 1px;background: Theme.text-color.darker(1.5);}
+                    }
+                // }
+            }
+        }
+    }
 }
