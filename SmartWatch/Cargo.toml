@@ -1,0 +1,33 @@
+[package]
+edition      = "2024"
+name         = "smart_watch"
+rust-version = "1.88"
+version      = "0.1.0"
+resolver = "2"
+
+[dependencies]
+esp-idf-sys = { version = "0.37.2", features = ["binstart", "native"] }
+esp-idf-svc = {version="0.52.1",features = ["alloc"]}
+esp-idf-hal = "0.46.2"
+anyhow = "1.0.104"
+log = "0.4.34"
+esp_idf_logger = "0.1.1"
+# embedded-graphics = "0.8.2"
+# embedded-graphics-framebuf = "0.5.0"
+smart_home_core = {path = "../smart_home_core",features = ["private_security"]}
+
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "unsafe-single-threaded", "renderer-software", "libm"] }
+chrono = "0.4.45"
+
+[profile.dev]
+opt-level = "s"       # Оптимизация по размеру кода (критично для ldproxy!)
+panic = "abort"       # Убирает тяжелые таблицы развертки стека (unwind tables)
+
+
+[profile.release]
+panic = "abort"
+opt-level     = "s"
+
+[build-dependencies]
+embuild =  { version = "0.33", features = ["espidf"] }
+slint-build = "1.9"

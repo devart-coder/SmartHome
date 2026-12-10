@@ -1,0 +1,14 @@
+export struct Time{
+    hours:string,
+    minutes:string,
+    seconds:string,
+}
+export struct Date{
+    week_day:string,
+    date_text:string
+}
+
+export global GlobalDateTime {
+    in-out property <Time> time: { hours: "00", minutes: "00", seconds: "00" };
+    in-out property <Date> date: { week_day: "--", date_text: "--.--.----" };
+}
