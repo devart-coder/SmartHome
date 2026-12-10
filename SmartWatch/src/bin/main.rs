@@ -30,7 +30,9 @@ use slint::{
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
     },
 };
-use smart_home_core::{security::PASSWORD, sntp, wifi::Wifi, wifi_step};
+use smart_home_core::{
+    hardware::dispaly_CO5300::DisplayCO5300, security::PASSWORD, sntp, wifi::Wifi, wifi_step,
+};
 // use smart_watch::ui::WatchWindow;
 use smart_watch::{
     ScreenState, flush_frame_to_co5300, read_battery, send_cmd, sync_system_time_from_rtc,
@@ -55,7 +57,6 @@ struct EspWatchPlatform {
     window: Rc<MinimalSoftwareWindow>,
     start_time: Instant,
 }
-
 impl Platform for EspWatchPlatform {
     fn create_window_adapter(
         &self,
@@ -67,15 +68,7 @@ impl Platform for EspWatchPlatform {
         self.start_time.elapsed()
     }
 }
-// let weekday = match now.weekday() {
-//     chrono::Weekday::Mon => "ПН",
-//     chrono::Weekday::Tue => "ВТ",
-//     chrono::Weekday::Wed => "СР",
-//     chrono::Weekday::Thu => "ЧТ",
-//     chrono::Weekday::Fri => "ПТ",
-//     chrono::Weekday::Sat => "СБ",
-//     chrono::Weekday::Sun => "ВС",
-// };
+
 fn main() -> Result<()> {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
@@ -127,6 +120,7 @@ fn main() -> Result<()> {
     i2c.write(0x34, &[0x92, 0x1C], 100)?;
     i2c.write(0x34, &[0x93, 0x1C], 100)?;
     FreeRtos::delay_ms(50);
+    //--------------------------
     // 2. Сброс тачскрина FT3168 (GPIO9) и экрана CO5300 (GPIO8)
     let mut touch_rst = PinDriver::output(peripherals.pins.gpio9)?;
     touch_rst.set_low()?;
@@ -139,8 +133,8 @@ fn main() -> Result<()> {
     lcd_rst.set_high()?;
     FreeRtos::delay_ms(120);
 
-    let touch_int = PinDriver::input(peripherals.pins.gpio38, esp_idf_hal::gpio::Pull::Up)?;
-
+    //--------------------------
+    // Display
     // 3. Настройка шины SPI2 (QSPI) с DMA
     // Переменную _spi_driver держим в области видимости до конца main()
     let _spi_driver = SpiDriver::new_quad(
@@ -152,38 +146,39 @@ fn main() -> Result<()> {
         peripherals.pins.gpio7,  // SIO3
         &DriverConfig::new().dma(Dma::Auto(32768)),
     )?;
-
-    // Регистрируем дисплей CO5300 на шине SPI2 (CS = GPIO12, 80 МГц)
-    let dev_cfg = spi_device_interface_config_t {
-        mode: 0,
-        clock_speed_hz: 40_000_000,
-        spics_io_num: 12,
-        queue_size: 1,
-        flags: SPI_DEVICE_HALFDUPLEX,
-        ..Default::default()
-    };
-
-    let mut lcd_handle: spi_device_handle_t = ptr::null_mut();
-    esp_idf_svc::sys::esp!(unsafe {
-        spi_bus_add_device(spi_host_device_t_SPI2_HOST, &dev_cfg, &mut lcd_handle)
-    })?;
-
-    // 4. Инициализация контроллера дисплея CO5300
-    send_cmd(lcd_handle, 0x11, &[])?; // Sleep Out
-    FreeRtos::delay_ms(120);
-
-    send_cmd(lcd_handle, 0xFE, &[0x00])?; // Переключение на User Command Set (важно!)
-    send_cmd(lcd_handle, 0xC4, &[0x80])?; // Включить режим SPI / QSPI интерфейса!
-    send_cmd(lcd_handle, 0x3A, &[0x55])?; // Формат пикселей: 16-bit RGB565
-    send_cmd(lcd_handle, 0x35, &[0x00])?; // Tearing Effect ON
-    send_cmd(lcd_handle, 0x53, &[0x20])?; // Включить блок управления яркостью (BCTRL=1)
-    send_cmd(lcd_handle, 0x51, &[0xFF])?; // Яркость 100%
-    send_cmd(lcd_handle, 0x63, &[0xFF])?; // Яркость в режиме HBM (High Brightness Mode)
-    FreeRtos::delay_ms(10);
-
-    send_cmd(lcd_handle, 0x29, &[])?; // Display On
-    FreeRtos::delay_ms(50);
-
+    //
+    //     // Регистрируем дисплей CO5300 на шине SPI2 (CS = GPIO12, 80 МГц)
+    //     let dev_cfg = spi_device_interface_config_t {
+    //         mode: 0,
+    //         clock_speed_hz: 40_000_000,
+    //         spics_io_num: 12,
+    //         queue_size: 1,
+    //         flags: SPI_DEVICE_HALFDUPLEX,
+    //         ..Default::default()
+    //     };
+    //
+    //     let mut lcd_handle: spi_device_handle_t = ptr::null_mut();
+    //     esp_idf_svc::sys::esp!(unsafe {
+    //         spi_bus_add_device(spi_host_device_t_SPI2_HOST, &dev_cfg, &mut lcd_handle)
+    //     })?;
+    //
+    //     // 4. Инициализация контроллера дисплея CO5300
+    //     send_cmd(lcd_handle, 0x11, &[])?; // Sleep Out
+    //     FreeRtos::delay_ms(120);
+    //
+    //     send_cmd(lcd_handle, 0xFE, &[0x00])?; // Переключение на User Command Set (важно!)
+    //     send_cmd(lcd_handle, 0xC4, &[0x80])?; // Включить режим SPI / QSPI интерфейса!
+    //     send_cmd(lcd_handle, 0x3A, &[0x55])?; // Формат пикселей: 16-bit RGB565
+    //     send_cmd(lcd_handle, 0x35, &[0x00])?; // Tearing Effect ON
+    //     send_cmd(lcd_handle, 0x53, &[0x20])?; // Включить блок управления яркостью (BCTRL=1)
+    //     send_cmd(lcd_handle, 0x51, &[0xFF])?; // Яркость 100%
+    //     send_cmd(lcd_handle, 0x63, &[0xFF])?; // Яркость в режиме HBM (High Brightness Mode)
+    //     FreeRtos::delay_ms(10);
+    //
+    //     send_cmd(lcd_handle, 0x29, &[])?; // Display On
+    //     FreeRtos::delay_ms(50);
+    DisplayCO5300::new();
+    //--------------------------
     // 5. Инициализация Slint и выделение буферов в PSRAM
     let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
     window.set_size(PhysicalSize::new(WIDTH as u32, HEIGHT as u32));
@@ -197,6 +192,7 @@ fn main() -> Result<()> {
     let ui = WatchWindow::new().unwrap();
     let ui_weak = ui.as_weak();
     let timer = Timer::default();
+    //--------------------------
     const QMI8658_ADDR: u8 = 0x6B;
 
     // Настройка QMI8658
@@ -207,6 +203,7 @@ fn main() -> Result<()> {
         let _ = i2c.write(QMI8658_ADDR, &[0x08, 0x01], 100); // CTRL7: включить только акселерометр (экономит ток)
     }
     let i2c_cloned = i2c_ref.clone();
+    //--------------------------
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_secs(1),
@@ -267,6 +264,8 @@ fn main() -> Result<()> {
     // 6. Главный цикл событий и рендеринга
     let mut last_activity = Instant::now();
     let mut screen_state = ScreenState::Active;
+
+    let touch_int = PinDriver::input(peripherals.pins.gpio38, esp_idf_hal::gpio::Pull::Up)?;
     loop {
         slint::platform::update_timers_and_animations();
         // Опрос тачскрина FT3168 (адрес 0x38)

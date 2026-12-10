@@ -1,7 +1,7 @@
 pub mod ui {
     slint::include_modules!();
 }
-pub mod hardware;
+// pub mod hardware;
 use anyhow::Result;
 use esp_idf_hal::{
     delay::FreeRtos,
