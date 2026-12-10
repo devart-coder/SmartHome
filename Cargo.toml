@@ -2,5 +2,7 @@
 resolver = "2"
 members = [
     "Display",
-    "LightControll"
+    "LightControll",
+    "SmartWatch",
+    "smart_home_core"
 ]

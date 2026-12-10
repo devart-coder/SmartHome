@@ -29,7 +29,7 @@ fn main() -> anyhow::Result<()> {
     //DisplayWindowInit
     let p = Peripherals::take().expect("Владение перифирией было захвачено ранее.");
     Rc::new(RefCell::new(&p));
-    let mut i2c_driver = I2cDriver::new(
+    let i2c_driver = I2cDriver::new(
         p.i2c0,
         p.pins.gpio8, // SDA
         p.pins.gpio9, // SCL

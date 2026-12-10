@@ -1,0 +1,12 @@
+[package]
+name = "smart_home_core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+esp-idf-sys = { version = "0.37.2", features = ["binstart", "native"] }
+esp-idf-svc = {version="0.52.1",features = ["alloc"]}
+esp-idf-hal = "0.46.2"
+
+[features]
+private_security = []

@@ -1,4 +1,5 @@
 use crate::ui;
+use crate::ui::{GlobalWeather, MainWindow};
 use chrono::{Datelike, Weekday};
 use esp_idf_svc::http::{
     Method,
@@ -8,9 +9,11 @@ use log::{error, info};
 use slint::{ComponentHandle, Image, SharedString, Timer, ToSharedString, Weak};
 use std::time::Duration;
 use tinyjson::JsonValue;
-
-use crate::ui::{GlobalWeather, MainWindow};
-
+#[derive(Debug, Default)]
+pub struct YandexWeatherForeCasts {
+    today: ForeCastsData,
+    tomorrow: ForeCastsData,
+}
 #[derive(Debug, Clone, Default)]
 pub struct YandexWeatherFact {
     //Общее
@@ -62,8 +65,7 @@ impl YandexWeatherFact {
         lon: &str,
     ) -> Result<String, Box<dyn std::error::Error>> {
         let url = format!(
-            "https://api.weather.yandex.ru/v2/forecast?lat={}&lon={}&lang=ru_RU&extra=false",
-            lat, lon
+            "https://api.weather.yandex.ru/v2/forecast?lat={lat}&lon={lon}&lang=ru_RU&extra=false"
         );
         let headers = [
             ("X-Yandex-Weather-Key", api_key),
@@ -78,20 +80,38 @@ impl YandexWeatherFact {
         }
 
         let mut buf = [0u8; 1024];
-        let mut response_data = Vec::with_capacity(4096);
+        let mut response_data = Vec::with_capacity(1024);
         while let Ok(bytes_read) = client.read(&mut buf) {
             if bytes_read == 0 {
                 break;
             }
             response_data.extend_from_slice(&buf[..bytes_read]);
         }
-        let respons_data_array = response_data.as_slice();
-        let body_str = std::str::from_utf8(respons_data_array)?;
-        Ok(body_str.to_string())
+        Ok(String::from_utf8(response_data)?)
     }
     pub fn parse(string: &String) -> Result<Self, Box<dyn std::error::Error>> {
-        let parsed: JsonValue = string.parse()?;
-        if let JsonValue::Object(fact) = &parsed["fact"] {
+        let start_offset = string
+            .find("\"fact\"")
+            .and_then(|i: usize| string[i..].find('{').map(|brace: usize| i + brace))
+            .ok_or("E")?;
+        let mut depth = 0usize;
+        let mut fact_end = None;
+        for (offset, ch) in string[start_offset..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        fact_end = Some(start_offset + offset + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let fact_str = &string[start_offset..fact_end.ok_or("Неполный JSON в блоке 'fact'")?];
+        let parsed: JsonValue = fact_str.parse()?;
+        if let JsonValue::Object(fact) = &parsed {
             let temp = fact
                 .get("temp")
                 .and_then(|v| match v {
@@ -269,18 +289,33 @@ impl YandexWeatherFact {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct YandexWeatherForeCasts {
-    today: ForeCastsData,
-    tomorrow: ForeCastsData,
-}
 impl<'a> YandexWeatherForeCasts {
     pub fn parse(
         string: &String,
     ) -> Result<(ForeCastsData, ForeCastsData), Box<dyn std::error::Error>> {
         let mut answer = (ForeCastsData::default(), ForeCastsData::default());
-        let parsed_string: JsonValue = string.parse()?;
-        if let JsonValue::Array(result) = &parsed_string["forecasts"] {
+        let start_offset = string
+            .find("\"forecasts\"")
+            .and_then(|i: usize| string[i..].find('{').map(|brace: usize| i + brace))
+            .ok_or("E")?;
+        let mut depth = 0usize;
+        let mut fact_end = None;
+        for (offset, ch) in string[start_offset..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        fact_end = Some(start_offset + offset + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let fact_str = &string[start_offset..fact_end.ok_or("Неполный JSON в блоке 'fact'")?];
+        let parsed_string: JsonValue = fact_str.parse()?;
+        if let JsonValue::Array(result) = &parsed_string {
             let closer = |value: &JsonValue| match value {
                 JsonValue::Object(value) => {
                     let daytime = value
@@ -696,11 +731,11 @@ pub fn yandex_weather_block(ui: Weak<MainWindow>) {
         }
     };
     yandex_weather_thread();
-    let weather_timer = Timer::default();
-    weather_timer.start(
-        slint::TimerMode::Repeated,
-        Duration::from_secs(45 * 60),
-        yandex_weather_thread,
-    );
-    Box::leak(Box::new(weather_timer));
+    // let weather_timer = Timer::default();
+    // weather_timer.start(
+    // slint::TimerMode::Repeated,
+    // Duration::from_secs(45 * 60),
+    // yandex_weather_thread,
+    // );
+    // Box::leak(Box::new(weather_timer));
 }
