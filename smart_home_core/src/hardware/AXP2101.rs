@@ -6,7 +6,7 @@ use esp_idf_hal::{
     i2c::{I2cConfig, I2cDriver},
 };
 
-use crate::traits::battery_driver::Batteryable;
+use crate::traits::batteryable::Batteryable;
 #[repr(u8)]
 pub enum Axp2101Reg {
     PmuStatus1 = 0x00,

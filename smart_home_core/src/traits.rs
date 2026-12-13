@@ -1,4 +1,4 @@
-pub mod battery_driver;
+pub mod batteryable;
 pub mod display_brightness;
 pub mod display_bus;
 pub mod display_config;
