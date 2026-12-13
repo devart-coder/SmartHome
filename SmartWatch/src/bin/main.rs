@@ -40,9 +40,7 @@ use smart_home_core::{
     },
     security::PASSWORD,
     sntp,
-    traits::{
-        battery_driver::Batteryable, raise_to_wakeable::RaiseToWakeable, touchable::Touchable,
-    },
+    traits::{batteryable::Batteryable, raise_to_wakeable::RaiseToWakeable, touchable::Touchable},
     wifi::Wifi,
     wifi_step,
 };
