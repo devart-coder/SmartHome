@@ -4310,6 +4310,8 @@ dependencies = [
  "esp-idf-hal",
  "esp-idf-svc",
  "esp-idf-sys 0.37.2",
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

@@ -8,6 +8,18 @@ esp-idf-sys = { version = "0.37.2", features = ["binstart", "native"] }
 esp-idf-svc = {version="0.52.1",features = ["alloc"]}
 esp-idf-hal = "0.46.2"
 anyhow = "1.0.105"
+slint = { version = "1.9", default-features = false, features = ["compat-1-2", "unsafe-single-threaded", "renderer-software", "libm"] }
 
 [features]
 private_security = []
+
+[build-dependencies]
+slint-build = "1.9"
+
+
+[profile.dev]
+opt-level = "s"  # Оптимизация по размеру для вашего main и библиотеки smart_home_core
+debug = true     # Сохраняем символы для бэктрейсов и отладчика
+
+[profile.dev.package."*"]
+opt-level = "s"  # Оптимизация для всех внешних зависимостей (включая Slint и esp-idf-hal)

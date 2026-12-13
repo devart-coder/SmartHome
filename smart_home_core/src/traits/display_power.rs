@@ -10,10 +10,12 @@ pub trait DisplayPower: DisplayBus {
     const CMD_COLOR_INVERTION: Option<u8> = None;
 
     fn display_on(&mut self) -> anyhow::Result<()> {
-        match Self::CMD_DISPLAY_ON {
+        let r = match Self::CMD_DISPLAY_ON {
             None => Err(anyhow!("Команда включения дисплея не поддерживается")),
             Some(v) => self.send_cmd(v, &[]),
-        }
+        };
+        FreeRtos::delay_ms(50);
+        r
     }
     fn display_off(&mut self) -> anyhow::Result<()> {
         match Self::CMD_DISPLAY_OFF {
@@ -21,15 +23,17 @@ pub trait DisplayPower: DisplayBus {
             Some(v) => self.send_cmd(v, &[]),
         }
     }
-    fn wake_up(&mut self) -> anyhow::Result<()> {
-        match Self::CMD_WAKE_UP {
+    fn sleep_out(&mut self) -> anyhow::Result<()> {
+        let r = match Self::CMD_WAKE_UP {
             None => Err(anyhow!("Команда пробуждения дисплея не поддерживается")),
             Some(v) => {
                 let v = self.send_cmd(v, &[]);
                 FreeRtos::delay_ms(120);
                 v
             }
-        }
+        };
+        FreeRtos::delay_ms(5);
+        r
     }
     fn sleep(&mut self) -> anyhow::Result<()> {
         match Self::CMD_SLEEP {
