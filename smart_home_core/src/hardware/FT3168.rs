@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Gpio9, Gpio38, Input, Output, PinDriver},
@@ -15,7 +15,7 @@ use slint::{
     platform::{PointerEventButton, WindowEvent},
 };
 
-use crate::traits::touchable::Touchable;
+use crate::traits::{i2c_deviceable::I2cDeviceable, touchable::Touchable};
 
 pub struct TouchScreenDriverFT3168<'a> {
     i2c: Arc<Mutex<I2cDriver<'a>>>,
@@ -34,6 +34,7 @@ impl<'a> TouchScreenDriverFT3168<'a> {
         rst_pin.set_low()?;
         FreeRtos::delay_ms(10);
         rst_pin.set_high()?;
+        FreeRtos::delay_ms(100);
         Ok(Self {
             i2c,
             touch_pin: PinDriver::input(touch_pin, esp_idf_hal::gpio::Pull::Up)?,
@@ -48,13 +49,7 @@ impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
     fn poll(&mut self) -> Option<WindowEvent> {
         if self.touch_pin.is_low() {
             let mut buf = [0u8; 6];
-            if self
-                .i2c
-                .lock()
-                .unwrap()
-                .write_read(0x38, &[0x01], &mut buf, 20)
-                .is_ok()
-            {
+            if self.write_read(&[0x01], &mut buf).is_ok() {
                 let points = buf[1] & 0x0F;
                 if points > 0 {
                     let x = (((buf[2] & 0x0F) as u16) << 8 | (buf[3] as u16)) as f32;
@@ -85,5 +80,62 @@ impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
     }
     fn was_touched(&self) -> bool {
         self.was_touched
+    }
+}
+
+impl<'a> I2cDeviceable for TouchScreenDriverFT3168<'a> {
+    const ADDRESS: Option<u8> = Some(0x38);
+    fn write_reg(&self, reg: u8, val: u8) -> Result<()> {
+        let addr = Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
+        Ok(self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
+            .write(addr, &[reg, val], 100)?)
+    }
+    fn read_reg(&self, reg: u8) -> Result<u8> {
+        let addr = Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
+        let mut buf = [0u8; 1];
+        self.i2c
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
+            .write_read(addr, &[reg], &mut buf, 100)?;
+        Ok(buf[0])
+    }
+    fn read(&self, reg_addr: u8, buffer: &mut [u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut v = Vec::with_capacity(buffer.len() + 1);
+        v.push(reg_addr);
+        v.extend_from_slice(buffer);
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write_read(address, &[reg_addr], buffer, 100)?;
+        Ok(())
+    }
+    fn write(&self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut buf = Vec::with_capacity(bytes.len() + 1);
+        buf.push(reg_addr);
+        buf.extend_from_slice(bytes);
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write(address, &buf, 100)?;
+        Ok(())
+    }
+    fn write_read(&self, bytes: &[u8], buffer: &mut [u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write_read(address, bytes, buffer, 100)?;
+        Ok(())
     }
 }

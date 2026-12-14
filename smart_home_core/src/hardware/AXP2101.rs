@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use crate::traits::i2c_deviceable::I2cDeviceable;
 use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
@@ -45,9 +46,8 @@ impl Batteryable for BatteryDriverAXP1201 {
         self.write_reg(Axp2101Reg::IrqStatus1 as u8, 0xFF)?;
         Ok(())
     }
-    const REG_ADDR: Option<u8> = Some(0x34);
     fn default(i2c: Arc<Mutex<I2cDriver<'static>>>) -> Result<Self> {
-        let driver = Self { i2c };
+        let mut driver = Self { i2c };
         driver.write_reg(Axp2101Reg::LdoEnable0 as u8, 0x1F)?;
         driver.write_reg(Axp2101Reg::Aldo1Voltage as u8, 0x1C)?; // 3.3V
         driver.write_reg(Axp2101Reg::Aldo2Voltage as u8, 0x1C)?; // 3.3V
@@ -58,23 +58,6 @@ impl Batteryable for BatteryDriverAXP1201 {
         driver.set_enable_poll_power_button_short()?;
         FreeRtos::delay_ms(50);
         Ok(driver)
-    }
-    fn write_reg(&self, reg: u8, val: u8) -> Result<()> {
-        let addr = Self::REG_ADDR.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
-        Ok(self
-            .i2c
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
-            .write(addr, &[reg, val], 100)?)
-    }
-    fn read_reg(&self, reg: u8) -> Result<u8> {
-        let addr = Self::REG_ADDR.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
-        let mut buf = [0u8; 1];
-        self.i2c
-            .lock()
-            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
-            .write_read(addr, &[reg], &mut buf, 100)?;
-        Ok(buf[0])
     }
     /// Возвращает процент заряда батареи (0..=100%)
     fn percent(&self) -> Result<u8> {
@@ -98,5 +81,61 @@ impl Batteryable for BatteryDriverAXP1201 {
     /// Полностью выключает питание платы
     fn power_off(&self) -> Result<()> {
         self.write_reg(Axp2101Reg::CommonConfig as u8, 0x01)
+    }
+}
+impl I2cDeviceable for BatteryDriverAXP1201 {
+    const ADDRESS: Option<u8> = Some(0x34);
+    fn write_reg(&self, reg: u8, val: u8) -> Result<()> {
+        let addr = Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
+        Ok(self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
+            .write(addr, &[reg, val], 100)?)
+    }
+    fn read_reg(&self, reg: u8) -> Result<u8> {
+        let addr = Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("Не указан адрес драйвера"))?;
+        let mut buf = [0u8; 1];
+        self.i2c
+            .lock()
+            .map_err(|_| anyhow::anyhow!("Ошибка захвата мьютекса I2C"))?
+            .write_read(addr, &[reg], &mut buf, 100)?;
+        Ok(buf[0])
+    }
+    fn read(&self, reg_addr: u8, buffer: &mut [u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut v = Vec::with_capacity(buffer.len() + 1);
+        v.push(reg_addr);
+        v.extend_from_slice(buffer);
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write_read(address, &[reg_addr], buffer, 100)?;
+        Ok(())
+    }
+    fn write(&self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut buf = Vec::with_capacity(bytes.len() + 1);
+        buf.push(reg_addr);
+        buf.extend_from_slice(bytes);
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write(address, &buf, 100)?;
+        Ok(())
+    }
+    fn write_read(&self, bytes: &[u8], buffer: &mut [u8]) -> anyhow::Result<()> {
+        let address =
+            Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
+        let mut i2c_unlocked = self
+            .i2c
+            .lock()
+            .map_err(|_| anyhow!("Ошибка блокировки I2C Mutex"))?;
+        i2c_unlocked.write_read(address, bytes, buffer, 100)?;
+        Ok(())
     }
 }

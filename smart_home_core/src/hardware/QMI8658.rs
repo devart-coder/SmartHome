@@ -6,6 +6,7 @@ use esp_idf_hal::{delay::FreeRtos, i2c::I2cDriver};
 use crate::traits::{
     i2c_deviceable::I2cDeviceable,
     motionable::Motionable,
+    pedometrable::Pedometrable,
     raise_to_wakeable::{RaiseToWakeable, WakeSensitivity},
 };
 
@@ -142,7 +143,7 @@ impl<'a> I2cDeviceable for AccelerometrDriverQMI8658<'a> {
         Ok(())
     }
 
-    fn write(&mut self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
+    fn write(&self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
         let mut i2c = self
             .i2c
             .lock()
@@ -153,7 +154,7 @@ impl<'a> I2cDeviceable for AccelerometrDriverQMI8658<'a> {
         i2c.write(Self::ADDRESS.unwrap() as u8, &vec, 100)?;
         Ok(())
     }
-    fn write_read(&mut self, bytes: &[u8], buffer: &mut [u8]) -> anyhow::Result<()> {
+    fn write_read(&self, bytes: &[u8], buffer: &mut [u8]) -> anyhow::Result<()> {
         let mut i2c = self
             .i2c
             .lock()
@@ -188,3 +189,8 @@ impl<'a> RaiseToWakeable for AccelerometrDriverQMI8658<'a> {
     }
 }
 impl<'a> Motionable for AccelerometrDriverQMI8658<'a> {}
+// impl<'a> Pedometrable for AccelerometrDriverQMI8658<'a> {
+// fn enable_pedometer(&mut self) -> anyhow::Result<()> {}
+// fn read_steps(&mut self) -> anyhow::Result<u32> {}
+// fn reset_steps(&mut self) -> anyhow::Result<()> {}
+// }

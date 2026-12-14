@@ -6,6 +6,7 @@ pub mod display_driver;
 pub mod display_power;
 pub mod i2c_deviceable;
 pub mod motionable;
+pub mod pedometrable;
 pub mod raise_to_wakeable;
 pub mod touchable;
 
