@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Gpio38, PinDriver},
@@ -67,7 +67,7 @@ where
     M: Motionable,
 {
     display_driver: D,
-    touch_driver: Option<T>,
+    touch_driver: Option<Rc<RefCell<T>>>,
     battery_driver: Option<Rc<B>>,
     motion_driver: Option<Rc<M>>,
     window: Rc<MinimalSoftwareWindow>,
@@ -119,7 +119,9 @@ where
             state: ScreenState::Active,
             frame_buffer: vec![Rgb565Pixel(0); width * height],
             last_activity: Instant::now(),
-            touch_driver: drivers_config.touch_driver,
+            touch_driver: drivers_config
+                .touch_driver
+                .map(|driver| Rc::new(RefCell::new(driver))),
             battery_driver: drivers_config.battery_driver.map(Rc::new),
             motion_driver: drivers_config.motion_driver.map(Rc::new),
             current_brightness_level: 50,
@@ -177,9 +179,23 @@ where
         F: Fn() -> anyhow::Result<()>,
     {
         let battery = self.battery_driver.clone();
+        let touch = self.touch_driver.clone();
         let mut f: bool = false;
         loop {
             slint::platform::update_timers_and_animations();
+            if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
+                self.last_activity = Instant::now();
+                if self.state != ScreenState::Active {
+                    self.display_driver.sleep_out()?;
+                    self.display_driver.display_on()?;
+                    self.display_driver
+                        .set_brightness_level_by_per(self.current_brightness_level)?;
+                    self.state = ScreenState::Active;
+                } else {
+                    self.window.dispatch_event(event);
+                }
+            }
+
             if self.state != ScreenState::Active {
                 if self
                     .motion_driver
@@ -190,6 +206,7 @@ where
                 {
                     self.state = ScreenState::Active;
                     self.last_activity = Instant::now();
+                    self.display_driver.sleep_out()?;
                     self.display_driver.display_on()?;
                     self.display_driver
                         .set_brightness_level_by_per(self.current_brightness_level)?;
@@ -200,6 +217,7 @@ where
                 }
                 if self.last_activity.elapsed() > Duration::from_secs(15) {
                     self.display_driver.display_off()?;
+                    self.display_driver.sleep()?;
                     self.state = ScreenState::Sleep;
                 }
             }
@@ -207,6 +225,7 @@ where
             if let Ok(v) = battery.as_ref().unwrap().poll_power_button_short() {
                 if v == true {
                     if f == true {
+                        self.display_driver.sleep_out()?;
                         self.display_driver.display_on()?;
                         self.display_driver
                             .set_brightness_level_by_per(self.current_brightness_level)?;
@@ -214,6 +233,7 @@ where
                         self.last_activity = Instant::now();
                     } else {
                         self.display_driver.display_off()?;
+                        self.display_driver.sleep()?;
                         self.state = ScreenState::Sleep;
                         self.last_activity = Instant::now();
                     }
