@@ -92,7 +92,21 @@ impl<'a> AccelerometrDriverQMI8658<'a> {
         // 5. И ТОЛЬКО ТЕПЕРЬ включаем акселерометр в CTRL7!
         // driver.write_reg(0x08, 0x01)?;
         // 4. CTRL8 (0x09): 0x00 = отключаем аппаратный WoM, чтобы регистры осей 0x35..0x3A не блокировались
-        driver.write_reg(0x09, 0x00)?;
+        driver.write_reg(0x0B, 0x19)?; // ped_sample_cnt = 25 отсчётов (0.4 сек при 62.5 Гц)
+        driver.write_reg(0x0C, 0x00)?;
+
+        driver.write_reg(0x0D, 0x96)?; // ped_fix_peak2peak = 150
+        driver.write_reg(0x0E, 0x00)?;
+
+        driver.write_reg(0x0F, 0x4B)?; // ped_fix_peak = 75
+        driver.write_reg(0x10, 0x00)?;
+
+        driver.write_reg(0x11, 0x64)?; // ped_time_up = 100 отсчётов (1.6 сек при 62.5 Гц)
+        driver.write_reg(0x12, 0x0D)?; // ped_time_low = 13 отсчётов (0.2 сек при 62.5 Гц)
+
+        driver.send_ctrl9_cmd(0x0D)?;
+
+        driver.write_reg(0x09, 0x10)?;
 
         // 5. CTRL7 (0x08): 0x01 = включаем акселерометр в обычный режим измерений
         driver.write_reg(0x08, 0x01)?;
@@ -189,8 +203,32 @@ impl<'a> RaiseToWakeable for AccelerometrDriverQMI8658<'a> {
     }
 }
 impl<'a> Motionable for AccelerometrDriverQMI8658<'a> {}
-// impl<'a> Pedometrable for AccelerometrDriverQMI8658<'a> {
-// fn enable_pedometer(&mut self) -> anyhow::Result<()> {}
-// fn read_steps(&mut self) -> anyhow::Result<u32> {}
-// fn reset_steps(&mut self) -> anyhow::Result<()> {}
-// }
+impl<'a> Pedometrable for AccelerometrDriverQMI8658<'a> {
+    fn enable_pedometer(&mut self) -> anyhow::Result<()> {
+        self.write_reg(0x0B, 0x19)?; // ped_sample_cnt = 25 отсчётов (0.4 сек при 62.5 Гц)
+        self.write_reg(0x0C, 0x00)?;
+
+        self.write_reg(0x0D, 0x96)?; // ped_fix_peak2peak = 150
+        self.write_reg(0x0E, 0x00)?;
+
+        self.write_reg(0x0F, 0x4B)?; // ped_fix_peak = 75
+        self.write_reg(0x10, 0x00)?;
+
+        self.write_reg(0x11, 0x64)?; // ped_time_up = 100 отсчётов (1.6 сек при 62.5 Гц)
+        self.write_reg(0x12, 0x0D)?; // ped_time_low = 13 отсчётов (0.2 сек при 62.5 Гц)
+
+        self.send_ctrl9_cmd(0x0D)?;
+        Ok(())
+    }
+    fn read_steps(&mut self) -> anyhow::Result<u32> {
+        let low = self.read_reg(0x5A)? as u32;
+        let mid = self.read_reg(0x5B)? as u32;
+        let high = self.read_reg(0x5C)? as u32;
+
+        Ok(low | (mid << 8) | (high << 16))
+    }
+    fn reset_steps(&mut self) -> anyhow::Result<()> {
+        self.send_ctrl9_cmd(0x0E)?;
+        Ok(())
+    }
+}

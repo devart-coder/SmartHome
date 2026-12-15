@@ -69,7 +69,7 @@ where
     display_driver: D,
     touch_driver: Option<Rc<RefCell<T>>>,
     battery_driver: Option<Rc<B>>,
-    motion_driver: Option<Rc<M>>,
+    motion_driver: Option<Rc<RefCell<M>>>,
     window: Rc<MinimalSoftwareWindow>,
     state: ScreenState,
     frame_buffer: Vec<Rgb565Pixel>,
@@ -123,8 +123,10 @@ where
                 .touch_driver
                 .map(|driver| Rc::new(RefCell::new(driver))),
             battery_driver: drivers_config.battery_driver.map(Rc::new),
-            motion_driver: drivers_config.motion_driver.map(Rc::new),
-            current_brightness_level: 50,
+            motion_driver: drivers_config
+                .motion_driver
+                .map(|driver| Rc::new(RefCell::new(driver))),
+            current_brightness_level: 20,
         };
         watch
             .window
@@ -160,7 +162,7 @@ where
     }
     pub fn battery_show<F>(&self, mut f: F)
     where
-        F: FnMut(Option<Rc<B>>, Option<Rc<M>>) + 'static,
+        F: FnMut(Option<Rc<B>>, Option<Rc<RefCell<M>>>) + 'static,
         B: 'static,
         M: 'static,
     {
@@ -179,17 +181,24 @@ where
         F: Fn() -> anyhow::Result<()>,
     {
         let battery = self.battery_driver.clone();
+        let motion = self.motion_driver.clone();
         let touch = self.touch_driver.clone();
-        let mut f: bool = false;
+        // if let Some(motion) = &self.motion_driver {
+        // motion.borrow_mut().enable_pedometer()?;
+        // }
+        let mut display_toogle_flag: bool = false;
         loop {
             slint::platform::update_timers_and_animations();
+            if let Some(motion) = &self.motion_driver {
+                if let Ok(steps) = motion.borrow_mut().read_steps() {
+                    println!("Steps:{steps}");
+                    // Передаём шаги в UI или выводим в лог
+                }
+            }
             if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
                 self.last_activity = Instant::now();
                 if self.state != ScreenState::Active {
-                    self.display_driver.sleep_out()?;
-                    self.display_driver.display_on()?;
-                    self.display_driver
-                        .set_brightness_level_by_per(self.current_brightness_level)?;
+                    self.wake_up()?;
                     self.state = ScreenState::Active;
                 } else {
                     self.window.dispatch_event(event);
@@ -197,53 +206,57 @@ where
             }
 
             if self.state != ScreenState::Active {
-                if self
-                    .motion_driver
-                    .as_ref()
+                if motion
+                    .clone()
                     .unwrap()
+                    .borrow_mut()
                     .should_wake()
                     .unwrap_or(false)
                 {
                     self.state = ScreenState::Active;
                     self.last_activity = Instant::now();
-                    self.display_driver.sleep_out()?;
-                    self.display_driver.display_on()?;
-                    self.display_driver
-                        .set_brightness_level_by_per(self.current_brightness_level)?;
+                    self.wake_up()?
                 }
             } else {
                 if self.last_activity.elapsed() > Duration::from_secs(10) {
                     self.display_driver.set_brightness_level_by_per(10)?;
                 }
                 if self.last_activity.elapsed() > Duration::from_secs(15) {
-                    self.display_driver.display_off()?;
-                    self.display_driver.sleep()?;
+                    self.sleep()?;
                     self.state = ScreenState::Sleep;
                 }
             }
 
-            if let Ok(v) = battery.as_ref().unwrap().poll_power_button_short() {
-                if v == true {
-                    if f == true {
-                        self.display_driver.sleep_out()?;
-                        self.display_driver.display_on()?;
-                        self.display_driver
-                            .set_brightness_level_by_per(self.current_brightness_level)?;
+            if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
+                if button_is_pressed == true {
+                    if display_toogle_flag == true {
+                        self.wake_up()?;
                         self.state = ScreenState::Active;
-                        self.last_activity = Instant::now();
                     } else {
-                        self.display_driver.display_off()?;
-                        self.display_driver.sleep()?;
+                        self.sleep()?;
                         self.state = ScreenState::Sleep;
-                        self.last_activity = Instant::now();
                     }
-                    f = !f;
+                    display_toogle_flag = !display_toogle_flag;
                 } else {
                 }
+                self.last_activity = Instant::now();
             };
             self.draw();
             FreeRtos::delay_ms(10);
         }
+    }
+    fn wake_up(&mut self) -> Result<()> {
+        self.display_driver.sleep_out()?;
+        FreeRtos::delay_ms(120);
+        self.display_driver.display_on()?;
+        Ok(self
+            .display_driver
+            .set_brightness_level_by_per(self.current_brightness_level)?)
+    }
+    fn sleep(&mut self) -> Result<()> {
+        self.display_driver.display_off()?;
+        FreeRtos::delay_ms(120);
+        Ok(self.display_driver.sleep()?)
     }
 }
 
