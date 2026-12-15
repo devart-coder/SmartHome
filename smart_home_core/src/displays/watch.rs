@@ -221,11 +221,11 @@ where
                 {
                     self.wake_up()?
                 }
-                if self.last_activity.elapsed() > Duration::from_secs(75) {
+                if self.last_activity.elapsed() > Duration::from_secs(30) {
                     self.sleep_light()?;
                 }
             } else {
-                if self.last_activity.elapsed() > Duration::from_secs(15) {
+                if self.last_activity.elapsed() > Duration::from_secs(20) {
                     if self.state == ScreenState::Dimmed {
                         self.sleep()?;
                     }

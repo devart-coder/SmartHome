@@ -1,5 +1,5 @@
 use crate::traits::display_bus::DisplayBus;
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +25,9 @@ pub trait DisplayBrightness: DisplayBus {
     fn set_brightness_control(&mut self, mode: BrightnessControl) -> anyhow::Result<()> {
         match Self::CMD_BRIGHTNESS_CONTROL {
             None => Err(anyhow!("Команда управления яркостью не поддерживается")),
-            Some(v) => self.send_cmd(v, &[mode as u8]),
+            Some(v) => self
+                .send_cmd(v, &[mode as u8])
+                .context("set_brightness_control"),
         }
     }
     fn set_brightness_level_by_per(&mut self, level: u8) -> anyhow::Result<()> {
@@ -34,13 +36,17 @@ pub trait DisplayBrightness: DisplayBus {
             None => Err(anyhow!(
                 "Команда управления уровнем яркости не поддерживается"
             )),
-            Some(v) => self.send_cmd(v, &[((level as u16 * 255) / 100) as u8]),
+            Some(v) => self
+                .send_cmd(v, &[((level as u16 * 255) / 100) as u8])
+                .context("set_brightness_level_by_per"),
         }
     }
     fn set_hight_brightness_mode(&mut self, mode: HightBrightnessMode) -> anyhow::Result<()> {
         match Self::CMD_HIGHT_BRIGHTNESS_MODE {
             None => Err(anyhow!("Команда управления яркостью не поддерживается")),
-            Some(v) => self.send_cmd(v, &[mode as u8]),
+            Some(v) => self
+                .send_cmd(v, &[mode as u8])
+                .context("set_hight_brightness_mode"),
         }
     }
 }

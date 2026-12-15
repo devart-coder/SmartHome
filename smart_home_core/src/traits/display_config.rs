@@ -1,4 +1,4 @@
-use anyhow::anyhow;
+use anyhow::{Context, anyhow};
 
 use crate::traits::display_bus::DisplayBus;
 #[repr(u8)]
@@ -30,13 +30,13 @@ pub trait DisplayConfig: DisplayBus {
             None => Err(anyhow!(
                 "Команда выбора пользовательских настроек не поддерживается"
             )),
-            Some(v) => self.send_cmd(v, &[0u8]),
+            Some(v) => self.send_cmd(v, &[0u8]).context("set_cmd_page"),
         }
     }
     fn set_spi_mode(&mut self, mode: SpiMode) -> anyhow::Result<()> {
         match Self::CMD_SPI_MODE {
             None => Err(anyhow!("Команда выбора spi настроек не поддерживается")),
-            Some(v) => self.send_cmd(v, &[mode as u8]),
+            Some(v) => self.send_cmd(v, &[mode as u8]).context("set_spi_mode"),
         }
     }
     fn set_pixel_format_mode(&mut self, mode: PixelFormat) -> anyhow::Result<()> {
@@ -44,7 +44,9 @@ pub trait DisplayConfig: DisplayBus {
             None => Err(anyhow!(
                 "Команда выбора настройки формата пикселя не поддерживается"
             )),
-            Some(v) => self.send_cmd(v, &[mode as u8]),
+            Some(v) => self
+                .send_cmd(v, &[mode as u8])
+                .context("set_pixel_format_mode"),
         }
     }
     fn set_tearing_mode(&mut self, mode: TearingEffectMode) -> anyhow::Result<()> {
@@ -52,7 +54,7 @@ pub trait DisplayConfig: DisplayBus {
             None => Err(anyhow!(
                 "Команда выбора настройки синхронизации не поддерживается"
             )),
-            Some(v) => self.send_cmd(v, &[mode as u8]),
+            Some(v) => self.send_cmd(v, &[mode as u8]).context("set_tearing_mode"),
         }
     }
 }
