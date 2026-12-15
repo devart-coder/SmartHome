@@ -10,6 +10,11 @@ use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Gpio38, PinDriver},
 };
+use esp_idf_sys::{
+    esp_light_sleep_start, esp_sleep_enable_gpio_wakeup, esp_sleep_get_wakeup_cause,
+    gpio_get_level, gpio_int_type_t_GPIO_INTR_LOW_LEVEL, gpio_mode_t_GPIO_MODE_INPUT, gpio_num_t,
+    gpio_pullup_en, gpio_set_direction, gpio_wakeup_disable, gpio_wakeup_enable,
+};
 use slint::{
     LogicalPosition, PhysicalSize, Timer, Weak,
     platform::{
@@ -186,26 +191,27 @@ where
         // if let Some(motion) = &self.motion_driver {
         // motion.borrow_mut().enable_pedometer()?;
         // }
-        let mut display_toogle_flag: bool = false;
+        unsafe {
+            gpio_set_direction(0 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+            gpio_pullup_en(0 as gpio_num_t);
+        }
         loop {
             slint::platform::update_timers_and_animations();
-            if let Some(motion) = &self.motion_driver {
-                if let Ok(steps) = motion.borrow_mut().read_steps() {
-                    println!("Steps:{steps}");
-                    // Передаём шаги в UI или выводим в лог
-                }
-            }
+            // if let Some(motion) = &self.motion_driver {
+            //     if let Ok(steps) = motion.borrow_mut().read_steps() {
+            //         println!("Steps:{steps}");
+            //         // Передаём шаги в UI или выводим в лог
+            //     }
+            // }
             if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
-                self.last_activity = Instant::now();
+                // self.last_activity = Instant::now();
                 if self.state != ScreenState::Active {
                     self.wake_up()?;
-                    self.state = ScreenState::Active;
                 } else {
                     self.window.dispatch_event(event);
                 }
             }
-
-            if self.state != ScreenState::Active {
+            if self.state == ScreenState::Sleep {
                 if motion
                     .clone()
                     .unwrap()
@@ -213,50 +219,81 @@ where
                     .should_wake()
                     .unwrap_or(false)
                 {
-                    self.state = ScreenState::Active;
-                    self.last_activity = Instant::now();
                     self.wake_up()?
                 }
-            } else {
-                if self.last_activity.elapsed() > Duration::from_secs(10) {
-                    self.display_driver.set_brightness_level_by_per(10)?;
+                if self.last_activity.elapsed() > Duration::from_secs(75) {
+                    self.sleep_light()?;
                 }
+            } else {
                 if self.last_activity.elapsed() > Duration::from_secs(15) {
-                    self.sleep()?;
-                    self.state = ScreenState::Sleep;
+                    if self.state == ScreenState::Dimmed {
+                        self.sleep()?;
+                    }
+                } else if self.last_activity.elapsed() > Duration::from_secs(10) {
+                    if self.state == ScreenState::Active {
+                        self.display_driver.set_brightness_level_by_per(10)?;
+                        self.state = ScreenState::Dimmed;
+                    }
                 }
             }
 
             if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
                 if button_is_pressed == true {
-                    if display_toogle_flag == true {
-                        self.wake_up()?;
-                        self.state = ScreenState::Active;
-                    } else {
-                        self.sleep()?;
-                        self.state = ScreenState::Sleep;
-                    }
-                    display_toogle_flag = !display_toogle_flag;
+                    self.sleep_light()?;
                 } else {
                 }
-                self.last_activity = Instant::now();
-            };
+            }
             self.draw();
             FreeRtos::delay_ms(10);
         }
     }
     fn wake_up(&mut self) -> Result<()> {
-        self.display_driver.sleep_out()?;
-        FreeRtos::delay_ms(120);
-        self.display_driver.display_on()?;
-        Ok(self
-            .display_driver
-            .set_brightness_level_by_per(self.current_brightness_level)?)
+        match self.state {
+            ScreenState::Active => {}
+            ScreenState::Dimmed => {
+                self.display_driver
+                    .set_brightness_level_by_per(self.current_brightness_level)?;
+                self.last_activity = Instant::now();
+                self.state = ScreenState::Active;
+            }
+            ScreenState::Sleep => {
+                self.display_driver.sleep_out()?;
+                FreeRtos::delay_ms(120);
+                self.display_driver.display_on()?;
+                FreeRtos::delay_ms(120);
+                self.display_driver
+                    .set_brightness_level_by_per(self.current_brightness_level)?;
+                self.state = ScreenState::Active;
+                self.last_activity = Instant::now();
+            }
+        }
+        Ok(())
+    }
+    fn sleep_light(&mut self) -> Result<()> {
+        if self.state != ScreenState::Sleep {
+            self.sleep()?;
+        }
+        unsafe {
+            gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+            esp_sleep_enable_gpio_wakeup();
+            println!("go_to_light_sleep");
+            esp_light_sleep_start();
+            gpio_wakeup_disable(0 as gpio_num_t);
+        }
+        FreeRtos::delay_ms(50);
+        if let Some(bat) = &self.battery_driver {
+            let _ = bat.poll_power_button_short();
+        }
+        self.wake_up()?;
+        Ok(())
     }
     fn sleep(&mut self) -> Result<()> {
         self.display_driver.display_off()?;
         FreeRtos::delay_ms(120);
-        Ok(self.display_driver.sleep()?)
+        self.display_driver.sleep()?;
+        self.state = ScreenState::Sleep;
+        println!("go_to_sleep");
+        Ok(())
     }
 }
 
