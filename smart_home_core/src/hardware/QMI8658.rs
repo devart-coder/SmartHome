@@ -134,6 +134,17 @@ pub enum QMI8659Registers {
     FifoStatus = 0x16,
     FifoData = 0x17,
 }
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ctrl9Commands {
+    Ack = 0x00,
+    ReqFifo = 0x05,
+    WriteWomSetting = 0x08,
+    TapSetting = 0x0C,
+    PedoSetting = 0x0D,
+    MotionDetect = 0x0E,
+    ResetPedo = 0x0F,
+}
 #[repr(u16)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AxisAcceleration {
