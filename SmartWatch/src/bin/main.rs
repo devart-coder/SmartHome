@@ -36,7 +36,7 @@ use smart_home_core::{
         AXP2101::BatteryDriverAXP1201,
         CO5300::DisplayDriverCO5300,
         FT3168::{self, TouchScreenDriverFT3168},
-        QMI8658::AccelerometrDriverQMI8658,
+        QMI8658::DriverQMI8658,
     },
     security::PASSWORD,
     sntp,
@@ -61,39 +61,39 @@ fn main() -> Result<()> {
     let peripherals = Peripherals::take()?;
     //-------------------------------------------------//
     //---------------------_WIFI_----------------------//
-    // let thread = Builder::new()
-    //     .name("WifiThread".into())
-    //     .stack_size(8 * 1024)
-    //     .spawn(|| {
-    //         info!("Инициализация Wi-Fi...");
-    //         let mut wifi = Wifi::new(peripherals.modem);
-    //         wifi.init_config(|b| {
-    //             b.set_ssid(smart_home_core::security::SDDI)
-    //                 .set_password(PASSWORD)
-    //                 .set_auth_method(AuthMethod::WPA2Personal)
-    //         });
-    //         wifi.show_connection(|w| {
-    //             let _ = wifi_step!("Подключение к Wi-Fi... ", w.start());
-    //             if wifi_step!("Поиск сети...", w.connect()).is_ok() {
-    //                 if wifi_step!("Получение IP-адреса (DHCP)...", w.wait_netif_up()).is_ok()
-    //                 {
-    //                     if let Ok(ip_info) = w.wifi().sta_netif().get_ip_info() {
-    //                         info!("Ip: {:?}", ip_info.ip);
-    //                         unsafe {
-    //                             esp_idf_sys::esp_wifi_set_ps(
-    //                                 esp_idf_sys::wifi_ps_type_t_WIFI_PS_NONE,
-    //                             );
-    //                             info!("Режим энергосбережения Wi-Fi успешно ОТКЛЮЧЕН.");
-    //                         }
-    //                         info!("Wi-Fi успешно подключен!");
-    //                         //--------------------_LocalData_------------------//
-    //                         info!("Инициализация времени...");
-    //                         let _sntp = sntp!("MSK-3", 10);
-    //                     }
-    //                 };
-    //             }
-    //         });
-    //     })?;
+    let thread = Builder::new()
+        .name("WifiThread".into())
+        .stack_size(8 * 1024)
+        .spawn(|| {
+            info!("Инициализация Wi-Fi...");
+            let mut wifi = Wifi::new(peripherals.modem);
+            wifi.init_config(|b| {
+                b.set_ssid(smart_home_core::security::SDDI)
+                    .set_password(PASSWORD)
+                    .set_auth_method(AuthMethod::WPA2Personal)
+            });
+            wifi.show_connection(|w| {
+                let _ = wifi_step!("Подключение к Wi-Fi... ", w.start());
+                if wifi_step!("Поиск сети...", w.connect()).is_ok() {
+                    if wifi_step!("Получение IP-адреса (DHCP)...", w.wait_netif_up()).is_ok()
+                    {
+                        if let Ok(ip_info) = w.wifi().sta_netif().get_ip_info() {
+                            info!("Ip: {:?}", ip_info.ip);
+                            unsafe {
+                                esp_idf_sys::esp_wifi_set_ps(
+                                    esp_idf_sys::wifi_ps_type_t_WIFI_PS_NONE,
+                                );
+                                info!("Режим энергосбережения Wi-Fi успешно ОТКЛЮЧЕН.");
+                            }
+                            info!("Wi-Fi успешно подключен!");
+                            //--------------------_LocalData_------------------//
+                            info!("Инициализация времени...");
+                            let _sntp = sntp!("MSK-3", 10);
+                        }
+                    };
+                }
+            });
+        })?;
     //-------------------------------------------------//
     // 1. Инициализация I2C (SDA = GPIO15, SCL = GPIO14) и питания AXP2101
     let i2c = I2cDriver::new(
@@ -128,11 +128,10 @@ fn main() -> Result<()> {
             )
             .context("Ошибка на шаге 3: Тачскрин")?,
         ),
-        motion_driver: Some(AccelerometrDriverQMI8658::new(i2c.clone())?),
+        motion_driver: Some(DriverQMI8658::new(i2c.clone())?),
     };
     let mut watch = Watch::try_from(cfg)?;
     let ui = WatchWindow::new().unwrap();
-    // thread.join().unwrap();
     let ui_weak = ui.as_weak();
     watch.battery_show(move |battery, m| {
         let ui_weak = ui_weak.unwrap();

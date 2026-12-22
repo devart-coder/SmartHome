@@ -11,9 +11,14 @@ use esp_idf_hal::{
     gpio::{Gpio38, PinDriver},
 };
 use esp_idf_sys::{
-    esp_light_sleep_start, esp_sleep_enable_gpio_wakeup, esp_sleep_get_wakeup_cause,
-    gpio_get_level, gpio_int_type_t_GPIO_INTR_LOW_LEVEL, gpio_mode_t_GPIO_MODE_INPUT, gpio_num_t,
-    gpio_pullup_en, gpio_set_direction, gpio_wakeup_disable, gpio_wakeup_enable,
+    esp_light_sleep_start, esp_sleep_disable_wakeup_source, esp_sleep_enable_gpio_wakeup,
+    esp_sleep_enable_timer_wakeup, esp_sleep_get_wakeup_cause,
+    esp_sleep_source_t_ESP_SLEEP_WAKEUP_GPIO, esp_sleep_source_t_ESP_SLEEP_WAKEUP_TIMER,
+    gpio_get_level, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL, gpio_int_type_t_GPIO_INTR_LOW_LEVEL,
+    gpio_mode_t_GPIO_MODE_INPUT, gpio_num_t, gpio_pull_mode_t_GPIO_PULLDOWN_ONLY,
+    gpio_pull_mode_t_GPIO_PULLUP_ONLY, gpio_pulldown_dis, gpio_pulldown_en, gpio_pullup_dis,
+    gpio_pullup_en, gpio_set_direction, gpio_sleep_sel_en, gpio_sleep_set_direction,
+    gpio_sleep_set_pull_mode, gpio_wakeup_disable, gpio_wakeup_enable,
 };
 use slint::{
     LogicalPosition, PhysicalSize, Timer, Weak,
@@ -23,12 +28,15 @@ use slint::{
     },
 };
 
-use crate::traits::{
-    batteryable::{self, Batteryable},
-    display_driver::Displayable,
-    motionable::Motionable,
-    raise_to_wakeable::WakeSensitivity,
-    touchable::Touchable,
+use crate::{
+    hardware::QMI8658::{Ctr2AccFreq, Ctr2AccFullScale},
+    traits::{
+        batteryable::{self, Batteryable},
+        display_driver::Displayable,
+        motionable::Motionable,
+        raise_to_wakeable::WakeSensitivity,
+        touchable::Touchable,
+    },
 };
 #[derive(PartialEq, Clone, Copy)]
 pub enum ScreenState {
@@ -188,59 +196,57 @@ where
         let battery = self.battery_driver.clone();
         let motion = self.motion_driver.clone();
         let touch = self.touch_driver.clone();
-        // if let Some(motion) = &self.motion_driver {
-        // motion.borrow_mut().enable_pedometer()?;
-        // }
         unsafe {
+            // 3. Акселерометр QMI8658 INT1 (GPIO21): в покое 0 (Pull-Down), при движении выдает 1 (HIGH_LEVEL)!
+            gpio_set_direction(21 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+            gpio_pullup_dis(21 as gpio_num_t);
+            gpio_pulldown_en(21 as gpio_num_t);
+            gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
+            // 1. Кнопка BOOT (GPIO0): в покое 1 (Pull-Up), при нажатии замыкается на 0 (LOW_LEVEL)
             gpio_set_direction(0 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+            gpio_pulldown_dis(0 as gpio_num_t);
             gpio_pullup_en(0 as gpio_num_t);
+            gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+
+            // 2. Тачскрин (GPIO38): в покое 1 (Pull-Up), при касании выдает 0 (LOW_LEVEL)
+            gpio_set_direction(38 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+            gpio_pulldown_dis(38 as gpio_num_t);
+            gpio_pullup_en(38 as gpio_num_t);
+            gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+        }
+
+        if let Some(motion) = &self.motion_driver {
+            motion.borrow_mut().accel_enable(|mut f| {
+                f.set_freq(Ctr2AccFreq::Hz62p5)
+                    .set_fs(Ctr2AccFullScale::Fs4g)
+            })?;
         }
         loop {
             slint::platform::update_timers_and_animations();
-            // if let Some(motion) = &self.motion_driver {
-            //     if let Ok(steps) = motion.borrow_mut().read_steps() {
-            //         println!("Steps:{steps}");
-            //         // Передаём шаги в UI или выводим в лог
-            //     }
-            // }
+            if let Some(motion) = &self.motion_driver {
+                let (x, y, z) = motion.borrow_mut().read_accel()?;
+                println!("A {x:.1} {y:.1} {z:.1}");
+            }
             if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
-                // self.last_activity = Instant::now();
                 if self.state != ScreenState::Active {
                     self.wake_up()?;
                 } else {
                     self.window.dispatch_event(event);
                 }
             }
-            if self.state == ScreenState::Sleep {
-                if motion
-                    .clone()
-                    .unwrap()
-                    .borrow_mut()
-                    .should_wake()
-                    .unwrap_or(false)
-                {
-                    self.wake_up()?
-                }
-                if self.last_activity.elapsed() > Duration::from_secs(30) {
+            if self.last_activity.elapsed() > Duration::from_secs(20) {
+                if self.state == ScreenState::Dimmed {
                     self.sleep_light()?;
                 }
-            } else {
-                if self.last_activity.elapsed() > Duration::from_secs(20) {
-                    if self.state == ScreenState::Dimmed {
-                        self.sleep()?;
-                    }
-                } else if self.last_activity.elapsed() > Duration::from_secs(10) {
-                    if self.state == ScreenState::Active {
-                        self.display_driver.set_brightness_level_by_per(10)?;
-                        self.state = ScreenState::Dimmed;
-                    }
+            } else if self.last_activity.elapsed() > Duration::from_secs(10) {
+                if self.state == ScreenState::Active {
+                    self.display_driver.set_brightness_level_by_per(10)?;
+                    self.state = ScreenState::Dimmed;
                 }
             }
-
             if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
                 if button_is_pressed == true {
                     self.sleep_light()?;
-                } else {
                 }
             }
             self.draw();
@@ -274,12 +280,66 @@ where
             self.sleep()?;
         }
         unsafe {
-            gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
             esp_sleep_enable_gpio_wakeup();
-            println!("go_to_light_sleep");
-            esp_light_sleep_start();
-            gpio_wakeup_disable(0 as gpio_num_t);
         }
+
+        loop {
+            if let Some(v) = &self.motion_driver {
+                v.borrow_mut().enable_wom(50, 6)?;
+            }
+            // unsafe {
+            //     gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+            //     gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+            //     gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
+            // }
+            unsafe {
+                // 1. Кнопка BOOT (GPIO0)
+                gpio_sleep_sel_en(0 as gpio_num_t);
+                gpio_sleep_set_direction(0 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+                gpio_sleep_set_pull_mode(0 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLUP_ONLY);
+                gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+
+                // 2. Тачскрин (GPIO38)
+                gpio_sleep_sel_en(38 as gpio_num_t);
+                gpio_sleep_set_direction(38 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+                gpio_sleep_set_pull_mode(38 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLUP_ONLY);
+                gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+
+                // 3. Акселерометр INT1 (GPIO21)
+                gpio_sleep_sel_en(21 as gpio_num_t);
+                gpio_sleep_set_direction(21 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
+                gpio_sleep_set_pull_mode(21 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLDOWN_ONLY);
+                gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
+
+                esp_light_sleep_start();
+            }
+            if let Some(v) = &self.motion_driver {
+                let mut motion = v.borrow_mut();
+                let _ = motion.disable_wom();
+                let _ = motion.accel_enable(|mut f| {
+                    f.set_freq(Ctr2AccFreq::Hz62p5)
+                        .set_fs(Ctr2AccFullScale::Fs4g)
+                });
+                let _ = motion.gyroscope_enable(|mut f| {
+                    f.set_freq(crate::hardware::QMI8658::Ctr3GyrFreq::Hz62p5)
+                        .set_fs(crate::hardware::QMI8658::Ctr3GyrFullScale::Fs512g)
+                });
+                FreeRtos::delay_ms(20);
+                if motion.raise_to_wake().unwrap_or(false) {
+                    break;
+                } else {
+                    let _ = motion.gyroscope_disable();
+                }
+            }
+        }
+
+        // 3. Отключаем источники пробуждения перед возвратом в активный режим
+        unsafe {
+            gpio_wakeup_disable(0 as gpio_num_t);
+            gpio_wakeup_disable(38 as gpio_num_t);
+            gpio_wakeup_disable(21 as gpio_num_t);
+        }
+
         FreeRtos::delay_ms(50);
         if let Some(bat) = &self.battery_driver {
             let _ = bat.poll_power_button_short();
@@ -292,11 +352,13 @@ where
         FreeRtos::delay_ms(120);
         self.display_driver.sleep()?;
         self.state = ScreenState::Sleep;
-        println!("go_to_sleep");
+        #[cfg(debug_assertions)]
+        {
+            println!("go_to_sleep");
+        }
         Ok(())
     }
 }
-
 impl<D, T, B, M> TryFrom<WatchDriversConfig<D, T, B, M>> for Watch<D, T, B, M>
 where
     D: Displayable,

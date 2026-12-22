@@ -8,94 +8,8 @@ use crate::traits::{
     gyroscopable::Gyroscopable,
     i2c_deviceable::I2cDeviceable,
     motionable::Motionable,
-    pedometerable::Pedometrable,
     raise_to_wakeable::{RaiseToWakeable, WakeSensitivity},
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ctr1ValueBuilder(u8);
-impl Ctr1ValueBuilder {
-    pub fn builder() -> Self {
-        Self(0u8)
-    }
-    pub fn enable_sim(&mut self) -> Self {
-        self.0 |= 0b1000_0000;
-        *self
-    }
-    pub fn enable_addr_auto_inc(&mut self) -> Self {
-        self.0 |= 0b0100_0000;
-        *self
-    }
-    pub fn enable_be(&mut self) -> Self {
-        self.0 |= 0b0010_0000;
-        *self
-    }
-    pub fn enable_int2(&mut self) -> Self {
-        self.0 |= 0b0001_0000;
-        *self
-    }
-    pub fn enable_int1(&mut self) -> Self {
-        self.0 |= 0b0000_1000;
-        *self
-    }
-    pub fn disable_sensor(&mut self) -> Self {
-        self.0 &= 0b0000_0001;
-        *self
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ctr2AccFreq {
-    hz_1000,
-    hz_500,
-    hz_250,
-    hz_125,
-    hz_62p5,
-    hz_31p25,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ctr2AccFullScale {
-    fs_2g,
-    fs_4g,
-    fs_8g,
-    fs_16g,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ctr2ValueBuilder(u8);
-impl Ctr2ValueBuilder {
-    pub fn builder() -> Self {
-        Self(0u8)
-    }
-    pub fn enable_self_test(&mut self) -> Self {
-        self.0 |= 0b1000_0000;
-        *self
-    }
-
-    pub fn set_fs(&mut self, fs: Ctr2AccFullScale) -> Self {
-        let tranformed: u8 = match fs {
-            Ctr2AccFullScale::fs_2g => 0b1_000_1111,
-            Ctr2AccFullScale::fs_4g => 0b0_001_0000,
-            Ctr2AccFullScale::fs_8g => 0b0_010_0000,
-            Ctr2AccFullScale::fs_16g => 0b0_011_0000,
-        };
-        self.0 |= tranformed;
-        *self
-    }
-    pub fn set_freq(&mut self, freq: Ctr2AccFreq) -> Self {
-        let tranformed: u8 = match freq {
-            Ctr2AccFreq::hz_1000 => 0b11,
-            Ctr2AccFreq::hz_500 => 0b100,
-            Ctr2AccFreq::hz_250 => 0b101,
-            Ctr2AccFreq::hz_125 => 0b110,
-            Ctr2AccFreq::hz_62p5 => 0b111,
-            Ctr2AccFreq::hz_31p25 => 0b1000,
-        };
-        self.0 |= tranformed;
-        *self
-    }
-    pub fn build(&self) -> u8 {
-        self.0
-    }
-}
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QMI8659Registers {
@@ -255,22 +169,37 @@ pub enum Ctrl9Commands {
     PedoSetting = 0x0D,
     ///0x0E
     MotionDetect = 0x0E,
-    ///0x0F
-    ResetPedo = 0x0F,
 }
-
-pub struct AccelerometrDriverQMI8658<'a> {
+pub struct DriverQMI8658<'a> {
     i2c: Arc<Mutex<I2cDriver<'a>>>,
 }
-impl<'a> AccelerometrDriverQMI8658<'a> {
+impl<'a> DriverQMI8658<'a> {
     pub fn new(i2c: Arc<Mutex<I2cDriver<'a>>>) -> Result<Self> {
         let driver = Self { i2c };
         driver.write_reg(QMI8659Registers::Reset as u8, 0xB0)?;
-        FreeRtos::delay_ms(15);
-        driver.write_reg(QMI8659Registers::Ctr1 as u8, 0x40)?;
-        driver.write_reg(QMI8659Registers::Ctr2 as u8, 0x18)?;
-        driver.write_reg(QMI8659Registers::Ctr7 as u8, 0x01)?;
-        FreeRtos::delay_ms(10);
+        FreeRtos::delay_ms(30);
+        driver.write_reg(QMI8659Registers::Ctr9 as u8, Ctrl9Commands::Ack as u8)?;
+        driver.write_reg(0x06, 0x00)?; // CTRL5 = 0 (отключаем LPF/фильтры с ошибками)
+        driver.write_reg(0x07, 0x00)?; // CTRL6 = 0 (отключаем AttitudeEngine!)
+        driver.write_reg(0x08, 0x00)?; // CTRL7 = 0 (полная остановка сенсоров)
+        driver.write_reg(
+            QMI8659Registers::Ctr1 as u8,
+            Ctr1ValueBuilder::builder(0)
+                .addr_auto_inc_enable()
+                // .int1_enable()
+                .sensor_enable()
+                .build(),
+        )?;
+        let value = Ctr2ValueBuilder::builder(0)
+            .set_freq(Ctr2AccFreq::Hz62p5)
+            .set_fs(Ctr2AccFullScale::Fs4g)
+            .build();
+        driver.write_reg(QMI8659Registers::Ctr2 as u8, value)?;
+        driver.write_reg(
+            QMI8659Registers::Ctr7 as u8,
+            Ctr7ValueBuilder::builder(0).acc_enable().build(),
+        )?;
+        FreeRtos::delay_ms(30);
         Ok(driver)
     }
     fn send_ctr9_cmd(&mut self, cmd: u8) -> anyhow::Result<()> {
@@ -289,7 +218,7 @@ impl<'a> AccelerometrDriverQMI8658<'a> {
         anyhow::bail!("Таймаут ожидания команды Ctr9: 0x{:02X}", cmd);
     }
 }
-impl<'a> I2cDeviceable for AccelerometrDriverQMI8658<'a> {
+impl<'a> I2cDeviceable for DriverQMI8658<'a> {
     const ADDRESS: Option<u8> = Some(0x6B);
     fn read(&self, reg_addr: u8, buffer: &mut [u8]) -> anyhow::Result<()> {
         let mut i2c = self
@@ -299,7 +228,6 @@ impl<'a> I2cDeviceable for AccelerometrDriverQMI8658<'a> {
         i2c.write_read(Self::ADDRESS.unwrap() as u8, &[reg_addr], buffer, 100)?;
         Ok(())
     }
-
     fn write(&self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
         let mut i2c = self
             .i2c
@@ -321,141 +249,173 @@ impl<'a> I2cDeviceable for AccelerometrDriverQMI8658<'a> {
         Ok(())
     }
 }
-impl<'a> RaiseToWakeable for AccelerometrDriverQMI8658<'a> {
+impl<'a> RaiseToWakeable for DriverQMI8658<'a> {
     fn disable_raise_to_wake(&mut self) -> Result<()> {
-        // Сбрасываем бит WoM (Bit 2), не затрагивая шагомер (Bit 0)
         let ctr8 = self.read_reg(QMI8659Registers::Ctr9 as u8)?;
-        self.write_reg(0x09, ctr8 & !0x04)?;
+        self.write_reg(
+            QMI8659Registers::Ctr8 as u8,
+            Ctr8ValueBuilder::builder(ctr8)
+                .wake_on_motion_disable()
+                .build(),
+        )?;
         Ok(())
     }
     fn enable_raise_to_wake(&mut self, ws: WakeSensitivity) -> Result<()> {
-        // 1. Настраиваем порог срабатывания WoM (CAL1_L) и прерывание INT1 (CAL1_H)
         self.write_reg(QMI8659Registers::Cal1L as u8, ws as u8)?;
         self.write_reg(QMI8659Registers::Cal1H as u8, 0x02)?;
         self.send_ctr9_cmd(0x08)?; // Команда применения настроек WoM
-
-        // 2. Включаем бит WoM (Bit 2 = 0x04) в Ctr8, сохраняя остальные флаги (например, шагомер)
         let ctr8 = self.read_reg(QMI8659Registers::Ctr8 as u8)?;
         self.write_reg(QMI8659Registers::Ctr9 as u8, ctr8 | 0x04)?;
         Ok(())
     }
     fn should_wake(&self) -> Result<bool> {
         let (a_x, a_y, a_z) = self.read_accel()?;
-        println!("A {a_x:.2} {a_y:.2} {a_z:.2}");
+        println!("Acc {a_x:.2} {a_y:.2} {a_z:.2}");
         let facing_user = a_z < -0.50 && a_x.abs() < 0.45 && a_y.abs() < 0.55;
         Ok(facing_user)
     }
 }
-impl<'a> Motionable for AccelerometrDriverQMI8658<'a> {}
-impl<'a> Pedometrable for AccelerometrDriverQMI8658<'a> {
-    fn read_steps(&mut self) -> anyhow::Result<u32> {
-        let low = self.read_reg(0x5A)? as u32;
-        let mid = self.read_reg(0x5B)? as u32;
-        let high = self.read_reg(0x5C)? as u32;
-
-        Ok(low | (mid << 8) | (high << 16))
-    }
-    fn reset_steps(&mut self) -> anyhow::Result<()> {
-        self.send_ctr9_cmd(Ctrl9Commands::ResetPedo as u8)?;
+impl<'a> Motionable for DriverQMI8658<'a> {
+    fn enable_wom(&mut self, threshold_mg: u8, blanking_samples: u8) -> Result<()> {
+        self.write_reg(
+            QMI8659Registers::Ctr7 as u8,
+            Ctr7ValueBuilder::builder(0).build(),
+        )?;
+        self.write_reg(
+            QMI8659Registers::Ctr1 as u8,
+            Ctr1ValueBuilder::builder(0)
+                .int1_enable()
+                .addr_auto_inc_enable()
+                .sensor_enable()
+                .build(),
+        )?;
+        self.write_reg(
+            QMI8659Registers::Ctr2 as u8,
+            Ctr2ValueBuilder::builder(0)
+                .set_freq(Ctr2AccFreq::LowPower4G21Hz)
+                .set_fs(Ctr2AccFullScale::Fs4g)
+                .build(),
+        )?;
+        self.write_reg(QMI8659Registers::Cal1L as u8, threshold_mg)?;
+        self.write_reg(QMI8659Registers::Cal1H as u8, blanking_samples & 0x3F)?;
+        self.send_ctr9_cmd(Ctrl9Commands::WriteWomSetting as u8)?;
+        let _ = self.read_reg(QMI8659Registers::Status1 as u8)?;
+        self.write_reg(
+            QMI8659Registers::Ctr7 as u8,
+            Ctr7ValueBuilder::builder(0).acc_enable().build(),
+        )?;
         Ok(())
     }
-    fn enable_pedometer(&mut self, enable: bool) -> Result<()> {
-        if !enable {
-            // Просто выключаем движок шагомера в CTRL8 (бит 4 = 0)
-            let mut ctrl8 = self.read_reg(QMI8659Registers::Ctr8 as u8)?;
-            ctrl8 &= !0x10;
-            self.write_reg(QMI8659Registers::Ctr8 as u8, ctrl8)?;
-            return Ok(());
+    fn disable_wom(&mut self) -> Result<()> {
+        // 1. Полный программный сброс чипа (снимает зависший режим WoM без CTRL9)
+        self.write_reg(QMI8659Registers::Reset as u8, 0xB0)?;
+        FreeRtos::delay_ms(25);
+
+        // 2. Включаем автоинкремент и генератор (INT1 выключен)
+        self.write_reg(
+            QMI8659Registers::Ctr1 as u8,
+            Ctr1ValueBuilder::builder(0)
+                .int1_disable()
+                .addr_auto_inc_enable()
+                .sensor_enable()
+                .build(),
+        )?;
+
+        // 3. Настраиваем обычный режим: 62.5 Гц, ±4g
+        self.write_reg(
+            QMI8659Registers::Ctr2 as u8,
+            Ctr2ValueBuilder::builder(0)
+                .set_freq(Ctr2AccFreq::Hz62p5)
+                .set_fs(Ctr2AccFullScale::Fs4g)
+                .build(),
+        )?;
+
+        // 4. Запускаем акселерометр (и добавь .gyr_enable(), когда вернёшь гироскоп)
+        self.write_reg(
+            QMI8659Registers::Ctr7 as u8,
+            Ctr7ValueBuilder::builder(0).build(),
+        )?;
+
+        // 5. Ждём первый живой замер
+        FreeRtos::delay_ms(35);
+        Ok(())
+    }
+    fn raise_to_wake(&mut self) -> Result<bool> {
+        let mut wrist_turned = false;
+        for _ in 0..=10 {
+            FreeRtos::delay_ms(20);
+            let (ax, ay, az) = self.read_accel()?;
+            let (_, gy, _) = self.read_gyro()?;
+            if gy.abs() > 50.0 {
+                wrist_turned = true;
+            }
+            let facing_user = az <= -0.55 && ax.abs() < 0.80 && ay.abs() < 0.75;
+            if wrist_turned && facing_user {
+                return Ok(true);
+            }
         }
-
-        // Запоминаем текущее состояние CTRL7 (включены ли акселерометр/гироскоп)
-        let saved_ctrl7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
-
-        // На время загрузки параметров через CTRL9 ставим датчики на паузу
-        self.write_reg(QMI8659Registers::Ctr7 as u8, 0x00)?;
-
-        // Убеждаемся, что акселерометр настроен на 62.5 Гц (±4g = 0x17)
-        self.write_reg(QMI8659Registers::Ctr2 as u8, 0x17)?;
-
-        // Пакет 1: пороги ускорения (Cal4H = 0x01)
-        self.write_reg(0x0B, 0x32)?; // ped_sample_cnt = 50
-        self.write_reg(0x0C, 0x00)?;
-        self.write_reg(0x0D, 0xCC)?; // ped_fix_peak2peak = 204
-        self.write_reg(0x0E, 0x00)?;
-        self.write_reg(0x0F, 0x66)?; // ped_fix_peak = 102
-        self.write_reg(0x10, 0x00)?;
-        self.write_reg(0x11, 0x00)?;
-        self.write_reg(0x12, 0x01)?;
-        self.send_ctr9_cmd(0x0D)?;
-
-        // Пакет 2: временные окна и антидребезг (Cal4H = 0x02)
-        self.write_reg(0x0B, 0xC8)?; // ped_time_up = 200
-        self.write_reg(0x0C, 0x00)?;
-        self.write_reg(0x0D, 0x14)?; // ped_time_low = 20
-        self.write_reg(0x0E, 0x04)?; // ped_time_cnt_entry = 4
-        self.write_reg(0x0F, 0x00)?;
-        self.write_reg(0x10, 0x04)?; // ped_sig_count = 4
-        self.write_reg(0x11, 0x00)?;
-        self.write_reg(0x12, 0x02)?;
-        self.send_ctr9_cmd(0x0D)?;
-
-        // Включаем бит шагомера (0x10) в CTRL8, сохраняя остальные флаги
-        let mut ctrl8 = self.read_reg(QMI8659Registers::Ctr8 as u8)?;
-        ctrl8 |= 0x10;
-        self.write_reg(QMI8659Registers::Ctr8 as u8, ctrl8)?;
-
-        // Восстанавливаем CTRL7 и гарантированно включаем акселерометр (бит 0)
-        self.write_reg(QMI8659Registers::Ctr7 as u8, saved_ctrl7 | 0x01)?;
-        esp_idf_hal::delay::FreeRtos::delay_ms(10);
-        Ok(())
+        Ok(false)
     }
 }
-impl<'a> Accelerometerable for AccelerometrDriverQMI8658<'a> {
+impl<'a> Accelerometerable for DriverQMI8658<'a> {
     fn read_accel(&self) -> anyhow::Result<(f32, f32, f32)> {
         let mut buf = [0u8; 6];
+
         self.read(QMI8659Registers::AxL as u8, &mut buf)?;
-        let raw_x = i16::from_le_bytes([buf[0], buf[1]]);
-        let raw_y = i16::from_le_bytes([buf[2], buf[3]]);
-        let raw_z = i16::from_le_bytes([buf[4], buf[5]]);
+        let ax = i16::from_le_bytes([buf[0], buf[1]]);
+        let ay = i16::from_le_bytes([buf[2], buf[3]]);
+        let az = i16::from_le_bytes([buf[4], buf[5]]);
 
         // Для диапазона ±4g делитель равен 8192.0 (если стоит ±2g — 16384.0)
         const SCALE: f32 = 8192.0;
-        Ok((
-            raw_x as f32 / SCALE,
-            raw_y as f32 / SCALE,
-            raw_z as f32 / SCALE,
-        ))
+        let v = (ax as f32 / SCALE, ay as f32 / SCALE, az as f32 / SCALE);
+        Ok(v)
     }
-    fn enable_accelerometer<F>(&mut self, enable: bool, f: F) -> Result<()>
+    fn accel_enable<F>(&mut self, f: F) -> Result<()>
     where
         F: FnOnce(Ctr2ValueBuilder) -> Ctr2ValueBuilder,
     {
-        let mut ctrl7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
-        if enable {
-            let value = f(Ctr2ValueBuilder::builder()).build();
-            self.write_reg(QMI8659Registers::Ctr2 as u8, value)?;
-            ctrl7 |= 0x01; // Устанавливаем бит 0 (aEN = 1), не трогая гироскоп
-        } else {
-            ctrl7 &= !0x01; // Сбрасываем только бит 0 (aEN = 0)
-        }
+        let value = f(Ctr2ValueBuilder::builder(0)).build();
+        self.write_reg(QMI8659Registers::Ctr2 as u8, value)?;
 
-        self.write_reg(QMI8659Registers::Ctr7 as u8, ctrl7)?;
+        let ctr7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
+        let ctr7 = Ctr7ValueBuilder::builder(ctr7).acc_enable().build();
+
+        self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
         FreeRtos::delay_ms(10);
         Ok(())
     }
+    fn accel_disable(&mut self) -> Result<()> {
+        let mut ctr7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
+        ctr7 = Ctr7ValueBuilder::builder(ctr7).acc_disable().build();
+        self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
+        FreeRtos::delay_ms(10);
+        Ok(())
+    }
+    fn set_low_power(&mut self) -> Result<()> {
+        self.accel_disable()?;
+        Ok(self.accel_enable(|mut f| f.set_freq(Ctr2AccFreq::LowPower4G21Hz))?)
+    }
 }
-impl<'a> Gyroscopable for AccelerometrDriverQMI8658<'a> {
-    fn enable_gyroscope(&mut self, enable: bool, range_odr: u8) -> Result<()> {
-        let mut ctrl7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
-        println!("CTRL7 после сна: {:#04x}", ctrl7);
-        if enable {
-            self.write_reg(QMI8659Registers::Ctr3 as u8, range_odr)?; // CTRL3: диапазон угловой скорости и частота
-            ctrl7 |= 0x02; // Устанавливаем бит 1 (gEN = 1), не трогая акселерометр
-        } else {
-            ctrl7 &= !0x02; // Сбрасываем только бит 1 (gEN = 0)
-        }
-        self.write_reg(QMI8659Registers::Ctr7 as u8, ctrl7)?;
-        esp_idf_hal::delay::FreeRtos::delay_ms(10);
+impl<'a> Gyroscopable for DriverQMI8658<'a> {
+    fn gyroscope_enable<F>(&mut self, f: F) -> Result<()>
+    where
+        F: FnOnce(Ctr3ValueBuilder) -> Ctr3ValueBuilder,
+    {
+        let mut ctr7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
+        let v = f(Ctr3ValueBuilder::builder(0)).build();
+        self.write_reg(QMI8659Registers::Ctr3 as u8, v)?; // CTRL3: диапазон угловой скорости и частота
+        ctr7 = Ctr7ValueBuilder::builder(ctr7).gyr_enable().build();
+        self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
+        esp_idf_hal::delay::FreeRtos::delay_ms(40);
+        Ok(())
+    }
+    fn gyroscope_disable(&mut self) -> Result<()> {
+        let mut ctr7 = self.read_reg(QMI8659Registers::Ctr7 as u8)?;
+        ctr7 = Ctr7ValueBuilder::builder(ctr7).gyr_disable().build();
+        self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
+        esp_idf_hal::delay::FreeRtos::delay_ms(40);
+
         Ok(())
     }
     fn read_gyro(&self) -> Result<(f32, f32, f32)> {
@@ -466,5 +426,322 @@ impl<'a> Gyroscopable for AccelerometrDriverQMI8658<'a> {
         let y = i16::from_le_bytes([buf[2], buf[3]]) as f32 / 64.0;
         let z = i16::from_le_bytes([buf[4], buf[5]]) as f32 / 64.0;
         Ok((x, y, z))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ctr1ValueBuilder(u8);
+impl Ctr1ValueBuilder {
+    pub fn builder(v: u8) -> Self {
+        Self(v)
+    }
+    pub fn sim_enable(&mut self) -> Self {
+        self.0 |= 0b1000_0000;
+        *self
+    }
+    pub fn sim_disable(&mut self) -> Self {
+        self.0 &= !0b1000_0000;
+        *self
+    }
+    pub fn addr_auto_inc_enable(&mut self) -> Self {
+        self.0 |= 0b0100_0000;
+        *self
+    }
+    pub fn addr_auto_inc_disable(&mut self) -> Self {
+        self.0 &= !0b0100_0000;
+        *self
+    }
+    pub fn be_enable(&mut self) -> Self {
+        self.0 |= 0b0010_0000;
+        *self
+    }
+    pub fn le_enable(&mut self) -> Self {
+        self.0 &= !0b0010_0000;
+        *self
+    }
+    pub fn int2_enable(&mut self) -> Self {
+        self.0 |= 0b0001_0000;
+        *self
+    }
+    pub fn int2_disable(&mut self) -> Self {
+        self.0 &= !0b0001_0000;
+        *self
+    }
+    pub fn int1_enable(&mut self) -> Self {
+        self.0 |= 0b0000_1000;
+        *self
+    }
+    pub fn int1_disable(&mut self) -> Self {
+        self.0 &= !0b0000_1000;
+        *self
+    }
+    pub fn sensor_enable(&mut self) -> Self {
+        self.0 &= !0b0000_0001;
+        *self
+    }
+    pub fn sensor_disable(&mut self) -> Self {
+        self.0 |= 0b0000_0001;
+        *self
+    }
+    pub fn build(&self) -> u8 {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ctr2AccFreq {
+    Hz1000,
+    Hz500,
+    Hz250,
+    Hz125,
+    Hz62p5,
+    Hz31p25,
+    // Low-Power режимы (работают только при выключенном гироскопе)
+    LowPower4G128Hz,
+    LowPower4G21Hz,
+    LowPower4G11Hz,
+    LowPower4G3Hz,
+    LowPower2G128Hz,
+    LowPower2G21Hz,
+    LowPower2G11Hz,
+    LowPower2GH3HZ,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ctr2AccFullScale {
+    Fs2g,
+    Fs4g,
+    Fs8g,
+    Fs16g,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ctr2ValueBuilder(u8);
+impl Ctr2ValueBuilder {
+    pub fn builder(v: u8) -> Self {
+        Self(v)
+    }
+    pub fn self_test_enable(&mut self) -> Self {
+        self.0 |= 0b1000_0000;
+        *self
+    }
+    pub fn set_fs(&mut self, fs: Ctr2AccFullScale) -> Self {
+        let tranformed: u8 = match fs {
+            Ctr2AccFullScale::Fs2g => 0b0_000_0000,
+            Ctr2AccFullScale::Fs4g => 0b0_001_0000,
+            Ctr2AccFullScale::Fs8g => 0b0_010_0000,
+            Ctr2AccFullScale::Fs16g => 0b0_011_0000,
+        };
+        self.0 &= 0b1_000_1111;
+        self.0 |= tranformed;
+        *self
+    }
+    pub fn set_freq(&mut self, freq: Ctr2AccFreq) -> Self {
+        let tranformed: u8 = match freq {
+            Ctr2AccFreq::Hz1000 => 0b11,
+            Ctr2AccFreq::Hz500 => 0b100,
+            Ctr2AccFreq::Hz250 => 0b101,
+            Ctr2AccFreq::Hz125 => 0b110,
+            Ctr2AccFreq::Hz62p5 => 0b111,
+            Ctr2AccFreq::Hz31p25 => 0b1000,
+            Ctr2AccFreq::LowPower2G128Hz => 0x0C,
+            Ctr2AccFreq::LowPower2G21Hz => 0x0D,
+            Ctr2AccFreq::LowPower2G11Hz => 0x0E,
+            Ctr2AccFreq::LowPower2GH3HZ => 0x0F,
+            Ctr2AccFreq::LowPower4G128Hz => 0x1C,
+            Ctr2AccFreq::LowPower4G21Hz => 0x1D,
+            Ctr2AccFreq::LowPower4G11Hz => 0x1E,
+            Ctr2AccFreq::LowPower4G3Hz => 0x1F,
+        };
+        self.0 &= 0b1111_0000;
+        self.0 |= tranformed;
+        *self
+    }
+    pub fn build(&self) -> u8 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ctr3GyrFreq {
+    Hz1000,
+    Hz500,
+    Hz250,
+    Hz125,
+    Hz62p5,
+    Hz31p25,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ctr3GyrFullScale {
+    Fs16g,
+    Fs32g,
+    Fs64g,
+    Fs128g,
+    Fs256g,
+    Fs512g,
+    Fs1024g,
+    Fs2048g,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ctr3ValueBuilder(u8);
+impl Ctr3ValueBuilder {
+    pub fn builder(v: u8) -> Self {
+        Self(v)
+    }
+    pub fn self_test_enable(&mut self) -> Self {
+        self.0 |= 0b1000_0000;
+        *self
+    }
+    pub fn set_fs(&mut self, fs: Ctr3GyrFullScale) -> Self {
+        let tranformed: u8 = match fs {
+            Ctr3GyrFullScale::Fs16g => 0,
+            Ctr3GyrFullScale::Fs32g => 0b0_001_0000,
+            Ctr3GyrFullScale::Fs64g => 0b0_010_0000,
+            Ctr3GyrFullScale::Fs128g => 0b0_011_0000,
+            Ctr3GyrFullScale::Fs256g => 0b0_100_0000,
+            Ctr3GyrFullScale::Fs512g => 0b0_101_0000,
+            Ctr3GyrFullScale::Fs1024g => 0b0_110_0000,
+            Ctr3GyrFullScale::Fs2048g => 0b0_111_0000,
+        };
+        self.0 &= 0b1_000_1111;
+        self.0 |= tranformed;
+        *self
+    }
+    pub fn set_freq(&mut self, freq: Ctr3GyrFreq) -> Self {
+        let tranformed: u8 = match freq {
+            Ctr3GyrFreq::Hz1000 => 0b11,
+            Ctr3GyrFreq::Hz500 => 0b100,
+            Ctr3GyrFreq::Hz250 => 0b101,
+            Ctr3GyrFreq::Hz125 => 0b110,
+            Ctr3GyrFreq::Hz62p5 => 0b111,
+            Ctr3GyrFreq::Hz31p25 => 0b1000,
+        };
+        self.0 &= 0b1111_0000;
+        self.0 |= tranformed;
+        *self
+    }
+    pub fn build(&self) -> u8 {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ctr7ValueBuilder(u8);
+impl Ctr7ValueBuilder {
+    pub fn builder(v: u8) -> Self {
+        Self(v)
+    }
+    pub fn sync_sample_enable(&mut self) -> Self {
+        self.0 |= 0b1000_0000;
+        *self
+    }
+    pub fn sync_sample_disable(&mut self) -> Self {
+        self.0 &= !0b1000_0000;
+        *self
+    }
+    pub fn syn_hs_enable(&mut self) -> Self {
+        self.0 |= 0b0100_0000;
+        *self
+    }
+    pub fn syn_hs_disable(&mut self) -> Self {
+        self.0 &= !0b0100_0000;
+        *self
+    }
+    pub fn gyr_with_snooze_enable(&mut self) -> Self {
+        self.0 |= 0b0001_0000;
+        *self
+    }
+    pub fn gyr_with_snooze_disable(&mut self) -> Self {
+        self.0 &= !0b0001_0000;
+        *self
+    }
+    pub fn attitude_engine_enable(&mut self) -> Self {
+        self.0 |= 0b0000_1000;
+        *self
+    }
+    pub fn attitude_engine_disable(&mut self) -> Self {
+        self.0 &= !0b0000_1000;
+        *self
+    }
+    pub fn gyr_enable(&mut self) -> Self {
+        self.0 |= 0b0000_0010;
+        *self
+    }
+    pub fn gyr_disable(&mut self) -> Self {
+        self.0 &= !0b0000_0010;
+        *self
+    }
+    pub fn acc_enable(&mut self) -> Self {
+        self.0 |= 0b0000_0001;
+        *self
+    }
+    pub fn acc_disable(&mut self) -> Self {
+        self.0 &= !0b0000_0001;
+        *self
+    }
+    pub fn build(&self) -> u8 {
+        self.0
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ctr8ValueBuilder(u8);
+impl Ctr8ValueBuilder {
+    pub fn builder(v: u8) -> Self {
+        Self(v)
+    }
+    pub fn set_ctr9_with_bit(&mut self) -> Self {
+        self.0 &= !0b1000_0000;
+        *self
+    }
+    pub fn set_ctr9_with_interrupt(&mut self) -> Self {
+        self.0 |= 0b1000_0000;
+        *self
+    }
+    pub fn pedo_interrupt_enable(&mut self) -> Self {
+        self.0 |= 0b0100_0000;
+        *self
+    }
+    pub fn pedo_interrupt_disable(&mut self) -> Self {
+        self.0 &= !0b0100_0000;
+        *self
+    }
+    pub fn motion_interrupt_enable(&mut self) -> Self {
+        self.0 |= 0b0010_0000;
+        *self
+    }
+    pub fn motion_interrupt_disable(&mut self) -> Self {
+        self.0 &= !0b0010_0000;
+        *self
+    }
+    pub fn pedo_enable(&mut self) -> Self {
+        self.0 |= 0b0001_0000;
+        *self
+    }
+    pub fn pedo_disable(&mut self) -> Self {
+        self.0 &= !0b0001_0000;
+        *self
+    }
+    pub fn no_motion_intrerrupt_enable(&mut self) -> Self {
+        self.0 |= 0b0000_1000;
+        *self
+    }
+    pub fn no_motion_intrerrupt_disable(&mut self) -> Self {
+        self.0 &= !0b0000_1000;
+        *self
+    }
+    pub fn wake_on_motion_enable(&mut self) -> Self {
+        self.0 |= 0b0000_0100;
+        *self
+    }
+    pub fn wake_on_motion_disable(&mut self) -> Self {
+        self.0 &= !0b0000_0100;
+        *self
+    }
+    pub fn tap_detector_enable(&mut self) -> Self {
+        self.0 |= 0b0000_0001;
+        *self
+    }
+    pub fn tap_detector_disable(&mut self) -> Self {
+        self.0 &= !0b0000_0001;
+        *self
+    }
+    pub fn build(&self) -> u8 {
+        self.0
     }
 }
