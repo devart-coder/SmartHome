@@ -1,13 +1,9 @@
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
-    gpio::{Gpio9, Gpio38, Input, Output, PinDriver},
+    gpio::{Gpio9, Gpio38, Input, Output, PinDriver, Pull},
     i2c::I2cDriver,
 };
 use slint::{
@@ -19,9 +15,9 @@ use crate::traits::{i2c_deviceable::I2cDeviceable, touchable::Touchable};
 
 pub struct TouchScreenDriverFT3168<'a> {
     i2c: Arc<Mutex<I2cDriver<'a>>>,
-    touch_pin: PinDriver<'a, Input>,
     last_touch: LogicalPosition,
     was_touched: bool,
+    touch_pin: PinDriver<'a, Input>,
     rst_pin: PinDriver<'a, Output>,
 }
 impl<'a> TouchScreenDriverFT3168<'a> {
@@ -37,7 +33,7 @@ impl<'a> TouchScreenDriverFT3168<'a> {
         FreeRtos::delay_ms(100);
         Ok(Self {
             i2c,
-            touch_pin: PinDriver::input(touch_pin, esp_idf_hal::gpio::Pull::Up)?,
+            touch_pin: PinDriver::input(touch_pin, Pull::Down)?,
             last_touch: LogicalPosition::new(0.0, 0.0),
             was_touched: false,
             rst_pin,
@@ -46,6 +42,12 @@ impl<'a> TouchScreenDriverFT3168<'a> {
 }
 
 impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
+    fn touch_pin(&self) -> &PinDriver<'a, Input> {
+        &self.touch_pin
+    }
+    fn reset_pin(&self) -> &PinDriver<'a, Output> {
+        &self.rst_pin
+    }
     fn poll(&mut self) -> Option<WindowEvent> {
         if self.touch_pin.is_low() {
             let mut buf = [0u8; 6];
@@ -82,7 +84,6 @@ impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
         self.was_touched
     }
 }
-
 impl<'a> I2cDeviceable for TouchScreenDriverFT3168<'a> {
     const ADDRESS: Option<u8> = Some(0x38);
     fn write_reg(&self, reg: u8, val: u8) -> Result<()> {
