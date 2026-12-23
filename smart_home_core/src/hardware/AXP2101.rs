@@ -4,6 +4,7 @@ use crate::traits::i2c_deviceable::I2cDeviceable;
 use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
+    gpio::{Gpio10, Input, PinDriver, Pull},
     i2c::{I2cConfig, I2cDriver},
 };
 
@@ -34,8 +35,12 @@ pub enum ChargeCurrent {
 }
 pub struct BatteryDriverAXP1201 {
     i2c: Arc<Mutex<I2cDriver<'static>>>,
+    power_pin: Option<PinDriver<'static, Input>>,
 }
 impl Batteryable for BatteryDriverAXP1201 {
+    fn power_pin<'a>(&self) -> &Option<PinDriver<'a, Input>> {
+        &self.power_pin
+    }
     fn is_enable_poll_power_button_short(&self) -> Result<bool> {
         let res = self.read_reg(Axp2101Reg::IrqEn1 as u8)?;
         Ok((res & 0x08) != 0)
@@ -46,8 +51,14 @@ impl Batteryable for BatteryDriverAXP1201 {
         self.write_reg(Axp2101Reg::IrqStatus1 as u8, 0xFF)?;
         Ok(())
     }
-    fn default(i2c: Arc<Mutex<I2cDriver<'static>>>) -> Result<Self> {
-        let mut driver = Self { i2c };
+    fn default(
+        power_pin: Option<Gpio10<'static>>,
+        i2c: Arc<Mutex<I2cDriver<'static>>>,
+    ) -> Result<Self> {
+        let power_pin = power_pin
+            .map(|pin| PinDriver::input(pin, Pull::Up))
+            .transpose()?;
+        let driver = Self { i2c, power_pin };
         driver.write_reg(Axp2101Reg::LdoEnable0 as u8, 0x1F)?;
         driver.write_reg(Axp2101Reg::Aldo1Voltage as u8, 0x1C)?; // 3.3V
         driver.write_reg(Axp2101Reg::Aldo2Voltage as u8, 0x1C)?; // 3.3V

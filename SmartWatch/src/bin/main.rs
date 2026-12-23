@@ -117,11 +117,10 @@ fn main() -> Result<()> {
     )?;
     let mut watch = Watch::new_with_default_size(
         Some(peripherals.pins.gpio0),
-        Some(peripherals.pins.gpio10),
         WatchDriversConfig {
             display_driver: DisplayDriverCO5300::new(peripherals.pins.gpio8)?,
             battery_driver: Some(
-                BatteryDriverAXP1201::default(i2c.clone())
+                BatteryDriverAXP1201::default(Some(peripherals.pins.gpio10), i2c.clone())
                     .context("Ошибка на драйвере батареи AXP2101")?,
             ),
             touch_driver: Some(

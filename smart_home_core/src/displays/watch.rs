@@ -90,7 +90,6 @@ where
     last_activity: Instant,
     current_brightness_level: u8,
     boot_button: Option<PinDriver<'a, Input>>,
-    power_button: Option<PinDriver<'a, Input>>,
 }
 
 impl<'a, D, T, B, M> Watch<'a, D, T, B, M>
@@ -104,14 +103,13 @@ where
     const HEIGHT: usize = 502;
     pub fn new(
         boot_pin: Option<Gpio0<'a>>,
-        power_pin: Option<Gpio10<'a>>,
         drivers_config: WatchDriversConfig<D, T, B, M>,
         width: usize,
         height: usize,
     ) -> anyhow::Result<Self> {
         Ok(Self::from_config(
             boot_pin,
-            power_pin,
+            // power_pin,
             drivers_config,
             width,
             height,
@@ -119,12 +117,10 @@ where
     }
     pub fn new_with_default_size(
         boot_pin: Option<Gpio0<'a>>,
-        power_pin: Option<Gpio10<'a>>,
         drivers_config: WatchDriversConfig<D, T, B, M>,
     ) -> anyhow::Result<Self> {
         Ok(Self::from_config(
             boot_pin,
-            power_pin,
             drivers_config,
             Self::WIDTH,
             Self::HEIGHT,
@@ -132,15 +128,11 @@ where
     }
     fn from_config(
         boot_pin: Option<Gpio0<'a>>,
-        power_pin: Option<Gpio10<'a>>,
         drivers_config: WatchDriversConfig<D, T, B, M>,
         width: usize,
         height: usize,
     ) -> anyhow::Result<Self> {
         let boot_button = boot_pin
-            .map(|v| PinDriver::input(v, Pull::Up))
-            .transpose()?;
-        let power_button = power_pin
             .map(|v| PinDriver::input(v, Pull::Up))
             .transpose()?;
         let watch = Self {
@@ -158,7 +150,6 @@ where
                 .map(|driver| Rc::new(RefCell::new(driver))),
             current_brightness_level: 50,
             boot_button,
-            power_button,
         };
         watch
             .window
@@ -287,22 +278,8 @@ where
         if self.state != ScreenState::Sleep {
             self.sleep()?;
         }
-        unsafe {
-            esp_sleep_enable_gpio_wakeup();
-        }
 
         loop {
-            if let Some(t) = &self.motion_driver {
-                let mut t = t.borrow_mut();
-                let pin_number = t.pin().pin();
-                unsafe {
-                    gpio_wakeup_enable(
-                        pin_number as gpio_num_t,
-                        gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
-                    );
-                }
-                t.enable_wom(50, 6)?;
-            }
             if let Some(t) = &self.touch_driver {
                 let pin = t.borrow_mut().touch_pin().pin();
                 unsafe {
@@ -315,12 +292,30 @@ where
                     gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
                 }
             }
+            if let Some(t) = &self.motion_driver {
+                let mut t = t.borrow_mut();
+                t.enable_wom(50, 6)?;
+                let pin_number = t.pin().pin();
+                unsafe {
+                    gpio_wakeup_enable(
+                        pin_number as gpio_num_t,
+                        gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
+                    );
+                }
+            }
 
             unsafe {
+                esp_sleep_enable_gpio_wakeup();
                 esp_light_sleep_start();
             }
             if let Some(v) = &self.boot_button {
                 if v.is_low() {
+                    break;
+                }
+            }
+            if let Some(t) = &self.touch_driver {
+                let tb = t.borrow_mut();
+                if tb.touch_pin().is_low() {
                     break;
                 }
             }
@@ -335,7 +330,6 @@ where
                     f.set_freq(crate::hardware::QMI8658::Ctr3GyrFreq::Hz62p5)
                         .set_fs(crate::hardware::QMI8658::Ctr3GyrFullScale::Fs512g)
                 });
-                FreeRtos::delay_ms(10);
                 if motion.raise_to_wake().unwrap_or(false) {
                     break;
                 } else {
@@ -349,23 +343,22 @@ where
                 gpio_wakeup_disable(pin as gpio_num_t);
             }
         }
+        if let Some(t) = &self.motion_driver {
+            let pin = t.borrow_mut().pin().pin();
+            unsafe {
+                gpio_wakeup_disable(pin as gpio_num_t);
+            }
+        }
         if let Some(t) = &mut self.boot_button {
             let pin = t.pin();
             unsafe {
                 gpio_wakeup_disable(pin as gpio_num_t);
             }
         }
-        // 3. Отключаем источники пробуждения перед возвратом в активный режим
-        unsafe {
-            // gpio_wakeup_disable(0 as gpio_num_t);
-            gpio_wakeup_disable(38 as gpio_num_t);
-            // gpio_wakeup_disable(21 as gpio_num_t);
-        }
-
         FreeRtos::delay_ms(50);
-        if let Some(bat) = &self.battery_driver {
-            let _ = bat.poll_power_button_short();
-        }
+        // if let Some(bat) = &self.battery_driver {
+        // let _ = bat.poll_power_button_short();
+        // }
         self.wake_up()?;
         Ok(())
     }

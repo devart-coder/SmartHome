@@ -425,7 +425,6 @@ impl<'a> Gyroscopable for DriverQMI8658<'a> {
         ctr7 = Ctr7ValueBuilder::builder(ctr7).gyr_disable().build();
         self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
         esp_idf_hal::delay::FreeRtos::delay_ms(40);
-
         Ok(())
     }
     fn read_gyro(&self) -> Result<(f32, f32, f32)> {
