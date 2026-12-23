@@ -14,11 +14,16 @@ export component WatchWindow inherits Window {
     in-out property <int> battery-percent;
     in-out property <bool> is-charging;
     in-out property <int> current-page: 0; // 0 = Часы, 1 = Умный дом
-    // Состояния устройств умного дома (Экран 2)
     in-out property <bool> light-living-on: false;
     in-out property <bool> light-bedroom-on: false;
     in-out property <bool> pc-on: true;
     callback toggle-device(string);
+    Image {
+           source: @image-url("wallpapers/bg_2.jpg");
+           width: 410px;
+           height: 502px;
+           image-fit: contain;
+       }
     VerticalLayout {
         padding: 20px;
         HorizontalLayout {
@@ -59,7 +64,6 @@ export component WatchWindow inherits Window {
                         text: root.battery-percent + "%";
                         color: #FFFFFF;
                         font-size: 24px;
-                        // font-weight: 700;
                         vertical-alignment: center;
                     }
                 }
@@ -81,12 +85,12 @@ export component WatchWindow inherits Window {
         }
 
         VerticalLayout {
-            x: root.current-page == 0 ? 24px : -410px;
+            x: root.current-page == 0 ? 0px : -410px;
             animate x {
                 duration: 220ms;
                 easing: ease-out;
             }
-            width: root.width - 48px;
+            width: 100%;
             height: 390px;
             padding: 24px;
             spacing: 16px;
@@ -95,10 +99,9 @@ export component WatchWindow inherits Window {
             Rectangle {
                 height: 185px;
                 border-radius: 28px;
-                background: #111113;
+                background: #111113.with-alpha(0.75);
                 border-width: 1px;
                 border-color: #2C2C2E;
-
                 VerticalLayout {
                     alignment: center;
                     spacing: 4px;
@@ -129,7 +132,7 @@ export component WatchWindow inherits Window {
                             running: true;
                             triggered => {
                                 self.state = !self.state;
-                                txt.color = self.state ? #0A84FF : #111113;
+                                txt.color = self.state ? #0A84FF : #111113.with-alpha(0);
                             }
                         }
 

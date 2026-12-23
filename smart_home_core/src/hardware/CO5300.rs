@@ -46,7 +46,7 @@ impl<'a> DisplayDriverCO5300<'a> {
         display.set_tearing_mode(TearingEffectMode::VBlanking)?;
 
         display.set_brightness_control(BrightnessControl::ManualSmooth)?;
-        display.set_brightness_level_by_per(50 / 2)?;
+        display.set_brightness_level_by_per(50)?;
         FreeRtos::delay_ms(10);
 
         display.sleep_out()?;

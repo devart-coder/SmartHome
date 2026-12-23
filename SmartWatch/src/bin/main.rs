@@ -115,22 +115,26 @@ fn main() -> Result<()> {
         peripherals.pins.gpio7,  // SIO3
         &DriverConfig::new().dma(Dma::Auto(32768)),
     )?;
-    let cfg = WatchDriversConfig {
-        display_driver: DisplayDriverCO5300::new(peripherals.pins.gpio8)?,
-        battery_driver: Some(
-            BatteryDriverAXP1201::default(i2c.clone()).context("Ошибка на шаге 2: AXP2101")?,
-        ),
-        touch_driver: Some(
-            TouchScreenDriverFT3168::new(
-                i2c.clone(),
-                peripherals.pins.gpio38,
-                peripherals.pins.gpio9,
-            )
-            .context("Ошибка на шаге 3: Тачскрин")?,
-        ),
-        motion_driver: Some(DriverQMI8658::new(i2c.clone())?),
-    };
-    let mut watch = Watch::try_from(cfg)?;
+    let mut watch = Watch::new_with_default_size(
+        Some(peripherals.pins.gpio0),
+        Some(peripherals.pins.gpio10),
+        WatchDriversConfig {
+            display_driver: DisplayDriverCO5300::new(peripherals.pins.gpio8)?,
+            battery_driver: Some(
+                BatteryDriverAXP1201::default(i2c.clone())
+                    .context("Ошибка на драйвере батареи AXP2101")?,
+            ),
+            touch_driver: Some(
+                TouchScreenDriverFT3168::new(
+                    i2c.clone(),
+                    peripherals.pins.gpio38,
+                    peripherals.pins.gpio9,
+                )
+                .context("Ошибка на драйвере тачскрина FT3168")?,
+            ),
+            motion_driver: Some(DriverQMI8658::new(peripherals.pins.gpio21, i2c.clone())?),
+        },
+    )?;
     let ui = WatchWindow::new().unwrap();
     let ui_weak = ui.as_weak();
     watch.battery_show(move |battery, m| {

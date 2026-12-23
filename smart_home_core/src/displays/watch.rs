@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
-    gpio::{Gpio38, PinDriver},
+    gpio::{Gpio0, Gpio10, Gpio38, Input, PinDriver, Pull},
 };
 use esp_idf_sys::{
     esp_light_sleep_start, esp_sleep_disable_wakeup_source, esp_sleep_enable_gpio_wakeup,
@@ -32,6 +32,7 @@ use crate::{
     hardware::QMI8658::{Ctr2AccFreq, Ctr2AccFullScale},
     traits::{
         batteryable::{self, Batteryable},
+        display_config,
         display_driver::Displayable,
         motionable::Motionable,
         raise_to_wakeable::WakeSensitivity,
@@ -72,7 +73,7 @@ where
     pub motion_driver: Option<M>,
 }
 
-pub struct Watch<D, T, B, M>
+pub struct Watch<'a, D, T, B, M>
 where
     D: Displayable,
     T: Touchable,
@@ -88,9 +89,11 @@ where
     frame_buffer: Vec<Rgb565Pixel>,
     last_activity: Instant,
     current_brightness_level: u8,
+    boot_button: Option<PinDriver<'a, Input>>,
+    power_button: Option<PinDriver<'a, Input>>,
 }
 
-impl<D, T, B, M> Watch<D, T, B, M>
+impl<'a, D, T, B, M> Watch<'a, D, T, B, M>
 where
     D: Displayable,
     T: Touchable,
@@ -99,33 +102,47 @@ where
 {
     const WIDTH: usize = 410;
     const HEIGHT: usize = 502;
-    pub fn new(display_driver: D, width: usize, height: usize) -> anyhow::Result<Self> {
-        let drivers_config = WatchDriversConfig {
-            display_driver,
-            battery_driver: None,
-            touch_driver: None,
-            motion_driver: None,
-        };
-        Ok(Self::from_config(drivers_config, width, height)?)
-    }
-    pub fn new_with_default_size(display_driver: D) -> anyhow::Result<Self> {
-        let drivers_config = WatchDriversConfig {
-            display_driver,
-            battery_driver: None,
-            touch_driver: None,
-            motion_driver: None,
-        };
+    pub fn new(
+        boot_pin: Option<Gpio0<'a>>,
+        power_pin: Option<Gpio10<'a>>,
+        drivers_config: WatchDriversConfig<D, T, B, M>,
+        width: usize,
+        height: usize,
+    ) -> anyhow::Result<Self> {
         Ok(Self::from_config(
+            boot_pin,
+            power_pin,
+            drivers_config,
+            width,
+            height,
+        )?)
+    }
+    pub fn new_with_default_size(
+        boot_pin: Option<Gpio0<'a>>,
+        power_pin: Option<Gpio10<'a>>,
+        drivers_config: WatchDriversConfig<D, T, B, M>,
+    ) -> anyhow::Result<Self> {
+        Ok(Self::from_config(
+            boot_pin,
+            power_pin,
             drivers_config,
             Self::WIDTH,
             Self::HEIGHT,
         )?)
     }
     fn from_config(
+        boot_pin: Option<Gpio0<'a>>,
+        power_pin: Option<Gpio10<'a>>,
         drivers_config: WatchDriversConfig<D, T, B, M>,
         width: usize,
         height: usize,
     ) -> anyhow::Result<Self> {
+        let boot_button = boot_pin
+            .map(|v| PinDriver::input(v, Pull::Up))
+            .transpose()?;
+        let power_button = power_pin
+            .map(|v| PinDriver::input(v, Pull::Up))
+            .transpose()?;
         let watch = Self {
             display_driver: drivers_config.display_driver,
             window: MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer),
@@ -139,7 +156,9 @@ where
             motion_driver: drivers_config
                 .motion_driver
                 .map(|driver| Rc::new(RefCell::new(driver))),
-            current_brightness_level: 20,
+            current_brightness_level: 50,
+            boot_button,
+            power_button,
         };
         watch
             .window
@@ -194,39 +213,28 @@ where
         F: Fn() -> anyhow::Result<()>,
     {
         let battery = self.battery_driver.clone();
-        let motion = self.motion_driver.clone();
         let touch = self.touch_driver.clone();
-        unsafe {
-            // 3. Акселерометр QMI8658 INT1 (GPIO21): в покое 0 (Pull-Down), при движении выдает 1 (HIGH_LEVEL)!
-            gpio_set_direction(21 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-            gpio_pullup_dis(21 as gpio_num_t);
-            gpio_pulldown_en(21 as gpio_num_t);
-            gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
-            // 1. Кнопка BOOT (GPIO0): в покое 1 (Pull-Up), при нажатии замыкается на 0 (LOW_LEVEL)
-            gpio_set_direction(0 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-            gpio_pulldown_dis(0 as gpio_num_t);
-            gpio_pullup_en(0 as gpio_num_t);
-            gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
 
-            // 2. Тачскрин (GPIO38): в покое 1 (Pull-Up), при касании выдает 0 (LOW_LEVEL)
-            gpio_set_direction(38 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-            gpio_pulldown_dis(38 as gpio_num_t);
-            gpio_pullup_en(38 as gpio_num_t);
-            gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+        if let Some(t) = &touch {
+            let pin = t.borrow_mut().touch_pin().pin();
+            unsafe {
+                gpio_sleep_sel_en(pin as gpio_num_t);
+            }
         }
-
-        if let Some(motion) = &self.motion_driver {
-            motion.borrow_mut().accel_enable(|mut f| {
-                f.set_freq(Ctr2AccFreq::Hz62p5)
-                    .set_fs(Ctr2AccFullScale::Fs4g)
-            })?;
+        if let Some(t) = &self.boot_button {
+            let pin = t.pin();
+            unsafe {
+                gpio_sleep_sel_en(pin as gpio_num_t);
+            }
+        }
+        if let Some(t) = &self.motion_driver {
+            let pin = t.borrow_mut().pin().pin();
+            unsafe {
+                gpio_sleep_sel_en(pin as gpio_num_t);
+            }
         }
         loop {
             slint::platform::update_timers_and_animations();
-            if let Some(motion) = &self.motion_driver {
-                let (x, y, z) = motion.borrow_mut().read_accel()?;
-                println!("A {x:.1} {y:.1} {z:.1}");
-            }
             if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
                 if self.state != ScreenState::Active {
                     self.wake_up()?;
@@ -284,34 +292,37 @@ where
         }
 
         loop {
-            if let Some(v) = &self.motion_driver {
-                v.borrow_mut().enable_wom(50, 6)?;
+            if let Some(t) = &self.motion_driver {
+                let mut t = t.borrow_mut();
+                let pin_number = t.pin().pin();
+                unsafe {
+                    gpio_wakeup_enable(
+                        pin_number as gpio_num_t,
+                        gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
+                    );
+                }
+                t.enable_wom(50, 6)?;
             }
-            // unsafe {
-            //     gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-            //     gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-            //     gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
-            // }
+            if let Some(t) = &self.touch_driver {
+                let pin = t.borrow_mut().touch_pin().pin();
+                unsafe {
+                    gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+                }
+            }
+            if let Some(t) = &mut self.boot_button {
+                let pin = t.pin();
+                unsafe {
+                    gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+                }
+            }
+
             unsafe {
-                // 1. Кнопка BOOT (GPIO0)
-                gpio_sleep_sel_en(0 as gpio_num_t);
-                gpio_sleep_set_direction(0 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-                gpio_sleep_set_pull_mode(0 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLUP_ONLY);
-                gpio_wakeup_enable(0 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-
-                // 2. Тачскрин (GPIO38)
-                gpio_sleep_sel_en(38 as gpio_num_t);
-                gpio_sleep_set_direction(38 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-                gpio_sleep_set_pull_mode(38 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLUP_ONLY);
-                gpio_wakeup_enable(38 as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-
-                // 3. Акселерометр INT1 (GPIO21)
-                gpio_sleep_sel_en(21 as gpio_num_t);
-                gpio_sleep_set_direction(21 as gpio_num_t, gpio_mode_t_GPIO_MODE_INPUT);
-                gpio_sleep_set_pull_mode(21 as gpio_num_t, gpio_pull_mode_t_GPIO_PULLDOWN_ONLY);
-                gpio_wakeup_enable(21 as gpio_num_t, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL);
-
                 esp_light_sleep_start();
+            }
+            if let Some(v) = &self.boot_button {
+                if v.is_low() {
+                    break;
+                }
             }
             if let Some(v) = &self.motion_driver {
                 let mut motion = v.borrow_mut();
@@ -324,7 +335,7 @@ where
                     f.set_freq(crate::hardware::QMI8658::Ctr3GyrFreq::Hz62p5)
                         .set_fs(crate::hardware::QMI8658::Ctr3GyrFullScale::Fs512g)
                 });
-                FreeRtos::delay_ms(20);
+                FreeRtos::delay_ms(10);
                 if motion.raise_to_wake().unwrap_or(false) {
                     break;
                 } else {
@@ -332,12 +343,23 @@ where
                 }
             }
         }
-
+        if let Some(t) = &self.touch_driver {
+            let pin = t.borrow_mut().touch_pin().pin();
+            unsafe {
+                gpio_wakeup_disable(pin as gpio_num_t);
+            }
+        }
+        if let Some(t) = &mut self.boot_button {
+            let pin = t.pin();
+            unsafe {
+                gpio_wakeup_disable(pin as gpio_num_t);
+            }
+        }
         // 3. Отключаем источники пробуждения перед возвратом в активный режим
         unsafe {
-            gpio_wakeup_disable(0 as gpio_num_t);
+            // gpio_wakeup_disable(0 as gpio_num_t);
             gpio_wakeup_disable(38 as gpio_num_t);
-            gpio_wakeup_disable(21 as gpio_num_t);
+            // gpio_wakeup_disable(21 as gpio_num_t);
         }
 
         FreeRtos::delay_ms(50);
@@ -357,21 +379,5 @@ where
             println!("go_to_sleep");
         }
         Ok(())
-    }
-}
-impl<D, T, B, M> TryFrom<WatchDriversConfig<D, T, B, M>> for Watch<D, T, B, M>
-where
-    D: Displayable,
-    T: Touchable,
-    B: Batteryable,
-    M: Motionable,
-{
-    type Error = anyhow::Error;
-    fn try_from(drivers_config: WatchDriversConfig<D, T, B, M>) -> Result<Self> {
-        Ok(Self::from_config(
-            drivers_config,
-            Self::WIDTH,
-            Self::HEIGHT,
-        )?)
     }
 }

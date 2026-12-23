@@ -31,9 +31,11 @@ impl<'a> TouchScreenDriverFT3168<'a> {
         FreeRtos::delay_ms(10);
         rst_pin.set_high()?;
         FreeRtos::delay_ms(100);
+        let mut touch_pin = PinDriver::input(touch_pin, Pull::Up)?;
+        touch_pin.enable_interrupt()?;
         Ok(Self {
             i2c,
-            touch_pin: PinDriver::input(touch_pin, Pull::Down)?,
+            touch_pin,
             last_touch: LogicalPosition::new(0.0, 0.0),
             was_touched: false,
             rst_pin,
