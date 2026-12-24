@@ -142,9 +142,9 @@ where
             .transpose()?;
         let watch = Self {
             display_driver: drivers_config.display_driver,
-            window: MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer),
+            window: MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer),
             state: ScreenState::Active,
-            frame_buffer: vec![Rgb565Pixel(0); width * 2],
+            frame_buffer: vec![Rgb565Pixel(0); width * height],
             last_activity: Instant::now(),
             touch_driver: drivers_config
                 .touch_driver
@@ -167,12 +167,46 @@ where
     }
     fn draw(&mut self) {
         // let mut line_buf = [slint::platform::software_renderer::Rgb565Pixel(0); Self::WIDTH * 2];
+        // self.window.draw_if_needed(|renderer| {
+        //     renderer.render_by_line(DisplayLineBuffer {
+        //         line_buf: &mut self.frame_buffer,
+        //         driver: &mut self.display_driver,
+        //         has_even_line: false,
+        //     });
+        // });
+
         self.window.draw_if_needed(|renderer| {
-            renderer.render_by_line(DisplayLineBuffer {
-                line_buf: &mut self.frame_buffer,
-                driver: &mut self.display_driver,
-                has_even_line: false,
-            });
+            // 1. Slint обновляет в self.frame_buffer ТОЛЬКО изменившиеся пиксели
+            let region = renderer.render(&mut self.frame_buffer, Self::WIDTH);
+
+            let size = region.bounding_box_size();
+            if size.width > 0 && size.height > 0 {
+                let origin = region.bounding_box_origin();
+
+                // 2. Выравниваем границы прямоугольника до четных чисел (требование CO5300)
+                let x0 = (origin.x as usize) & !1;
+                let y0 = (origin.y as usize) & !1;
+                let x1 = ((origin.x as usize + size.width as usize + 1) & !1).min(Self::WIDTH) - 1;
+                let y1 =
+                    ((origin.y as usize + size.height as usize + 1) & !1).min(Self::HEIGHT) - 1;
+
+                let dirty_w = x1 - x0 + 1;
+                let dirty_h = y1 - y0 + 1;
+
+                // 3. Собираем только изменившийся прямоугольник и меняем порядок байт
+                let mut dirty_buf = Vec::with_capacity(dirty_w * dirty_h);
+                for y in y0..=y1 {
+                    let row_start = y * Self::WIDTH + x0;
+                    for px in &self.frame_buffer[row_start..row_start + dirty_w] {
+                        dirty_buf.push(px.0.swap_bytes());
+                    }
+                }
+
+                // 4. Отправляем по SPI ТОЛЬКО изменившийся кусок
+                let _ = self
+                    .display_driver
+                    .flush_frame(x0 as u16, y0 as u16, x1 as u16, y1 as u16, &dirty_buf);
+            }
         });
     }
     pub fn battery_show<F>(&self, mut f: F)
@@ -225,21 +259,21 @@ where
                     self.window.dispatch_event(event);
                 }
             }
-            // if self.last_activity.elapsed() > Duration::from_secs(20) {
-            //     if self.state == ScreenState::Dimmed {
-            //         self.sleep_light()?;
-            //     }
-            // } else if self.last_activity.elapsed() > Duration::from_secs(10) {
-            //     if self.state == ScreenState::Active {
-            //         self.display_driver.set_brightness_level_by_per(10)?;
-            //         self.state = ScreenState::Dimmed;
-            //     }
-            // }
-            // if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
-            // if button_is_pressed == true {
-            // self.sleep_light()?;
-            // }
-            // }
+            if self.last_activity.elapsed() > Duration::from_secs(20) {
+                if self.state == ScreenState::Dimmed {
+                    self.sleep_light()?;
+                }
+            } else if self.last_activity.elapsed() > Duration::from_secs(10) {
+                if self.state == ScreenState::Active {
+                    self.display_driver.set_brightness_level_by_per(10)?;
+                    self.state = ScreenState::Dimmed;
+                }
+            }
+            if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
+                if button_is_pressed == true {
+                    self.sleep_light()?;
+                }
+            }
             self.draw();
         }
     }
