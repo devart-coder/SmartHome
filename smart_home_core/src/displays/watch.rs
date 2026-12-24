@@ -29,7 +29,10 @@ use slint::{
 };
 
 use crate::{
-    hardware::QMI8658::{Ctr2AccFreq, Ctr2AccFullScale},
+    hardware::{
+        AXP2101::LdoChannel,
+        QMI8658::{Ctr2AccFreq, Ctr2AccFullScale},
+    },
     traits::{
         batteryable::{self, Batteryable},
         display_config,
@@ -262,6 +265,10 @@ where
                 self.state = ScreenState::Active;
             }
             ScreenState::Sleep => {
+                if let Some(bat) = &self.battery_driver {
+                    bat.enable_ldo(LdoChannel::Aldo1)?;
+                    bat.enable_ldo(LdoChannel::Aldo2)?;
+                }
                 self.display_driver.sleep_out()?;
                 FreeRtos::delay_ms(120);
                 self.display_driver.display_on()?;
@@ -367,6 +374,10 @@ where
         FreeRtos::delay_ms(120);
         self.display_driver.sleep()?;
         self.state = ScreenState::Sleep;
+        if let Some(bat) = &self.battery_driver {
+            let _ = bat.disable_ldo(LdoChannel::Aldo1);
+            let _ = bat.disable_ldo(LdoChannel::Aldo2);
+        }
         #[cfg(debug_assertions)]
         {
             println!("go_to_sleep");

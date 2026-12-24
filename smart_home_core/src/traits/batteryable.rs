@@ -6,7 +6,7 @@ use esp_idf_hal::{
     i2c::I2cDriver,
 };
 
-use crate::traits::i2c_deviceable::I2cDeviceable;
+use crate::{hardware::AXP2101::LdoChannel, traits::i2c_deviceable::I2cDeviceable};
 
 pub trait Batteryable: Sized {
     fn default(
@@ -20,4 +20,8 @@ pub trait Batteryable: Sized {
     fn is_enable_poll_power_button_short(&self) -> Result<bool>;
     fn power_off(&self) -> Result<()>;
     fn power_pin<'a>(&self) -> &Option<PinDriver<'a, Input>>;
+    /// Включает один или несколько каналов LDO, сохраняя состояние остальных
+    fn enable_ldo(&self, channel: LdoChannel) -> Result<()>;
+    /// Отключает только указанные каналы LDO (например, питание периферии перед сном)
+    fn disable_ldo(&self, channel: LdoChannel) -> Result<()>;
 }
