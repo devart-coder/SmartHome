@@ -24,7 +24,9 @@ use slint::{
     LogicalPosition, PhysicalSize, Timer, Weak,
     platform::{
         Platform, set_platform,
-        software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel},
+        software_renderer::{
+            LineBufferProvider, MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel,
+        },
     },
 };
 
@@ -142,7 +144,7 @@ where
             display_driver: drivers_config.display_driver,
             window: MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer),
             state: ScreenState::Active,
-            frame_buffer: vec![Rgb565Pixel(0); width * height],
+            frame_buffer: vec![Rgb565Pixel(0); width * 2],
             last_activity: Instant::now(),
             touch_driver: drivers_config
                 .touch_driver
@@ -164,26 +166,13 @@ where
         Ok(watch)
     }
     fn draw(&mut self) {
+        // let mut line_buf = [slint::platform::software_renderer::Rgb565Pixel(0); Self::WIDTH * 2];
         self.window.draw_if_needed(|renderer| {
-            renderer.render(&mut self.frame_buffer, Self::WIDTH);
-            for px in self.frame_buffer.iter_mut() {
-                px.0 = px.0.swap_bytes();
-            }
-            let u16_slice = unsafe {
-                std::slice::from_raw_parts(
-                    self.frame_buffer.as_ptr() as *const u16,
-                    self.frame_buffer.len(),
-                )
-            };
-            if let Err(e) = self.display_driver.flush_frame(
-                0,
-                0,
-                (Self::WIDTH - 1) as u16,
-                (Self::HEIGHT - 1) as u16,
-                u16_slice,
-            ) {
-                println!("ошибка отправки кадра на дисплей: {:?}", e);
-            };
+            renderer.render_by_line(DisplayLineBuffer {
+                line_buf: &mut self.frame_buffer,
+                driver: &mut self.display_driver,
+                has_even_line: false,
+            });
         });
     }
     pub fn battery_show<F>(&self, mut f: F)
@@ -236,114 +225,114 @@ where
                     self.window.dispatch_event(event);
                 }
             }
-            if self.last_activity.elapsed() > Duration::from_secs(20) {
-                if self.state == ScreenState::Dimmed {
-                    self.sleep_light()?;
-                }
-            } else if self.last_activity.elapsed() > Duration::from_secs(10) {
-                if self.state == ScreenState::Active {
-                    self.display_driver.set_brightness_level_by_per(10)?;
-                    self.state = ScreenState::Dimmed;
-                }
-            }
-            if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
-                if button_is_pressed == true {
-                    self.sleep_light()?;
-                }
-            }
+            // if self.last_activity.elapsed() > Duration::from_secs(20) {
+            //     if self.state == ScreenState::Dimmed {
+            //         self.sleep_light()?;
+            //     }
+            // } else if self.last_activity.elapsed() > Duration::from_secs(10) {
+            //     if self.state == ScreenState::Active {
+            //         self.display_driver.set_brightness_level_by_per(10)?;
+            //         self.state = ScreenState::Dimmed;
+            //     }
+            // }
+            // if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
+            // if button_is_pressed == true {
+            // self.sleep_light()?;
+            // }
+            // }
             self.draw();
-            FreeRtos::delay_ms(10);
         }
     }
     fn wake_up(&mut self) -> Result<()> {
         match self.state {
-            ScreenState::Active => {}
-            ScreenState::Dimmed => {
-                self.display_driver
-                    .set_brightness_level_by_per(self.current_brightness_level)?;
-                self.last_activity = Instant::now();
-                self.state = ScreenState::Active;
-            }
+            ScreenState::Active => return Ok(()),
+            ScreenState::Dimmed => {}
             ScreenState::Sleep => {
-                if let Some(bat) = &self.battery_driver {
-                    bat.enable_ldo(LdoChannel::Aldo1)?;
-                    bat.enable_ldo(LdoChannel::Aldo2)?;
-                }
                 self.display_driver.sleep_out()?;
                 FreeRtos::delay_ms(120);
                 self.display_driver.display_on()?;
                 FreeRtos::delay_ms(120);
-                self.display_driver
-                    .set_brightness_level_by_per(self.current_brightness_level)?;
-                self.state = ScreenState::Active;
-                self.last_activity = Instant::now();
             }
         }
+        self.display_driver
+            .set_brightness_level_by_per(self.current_brightness_level)?;
+        self.state = ScreenState::Active;
+        self.last_activity = Instant::now();
         Ok(())
     }
     fn sleep_light(&mut self) -> Result<()> {
         if self.state != ScreenState::Sleep {
             self.sleep()?;
+            loop {
+                self.gpio_wake_up_enable()?;
+                unsafe {
+                    esp_sleep_enable_gpio_wakeup();
+                    esp_light_sleep_start();
+                }
+                if let Some(t) = &self.touch_driver {
+                    let tb = t.borrow_mut();
+                    if tb.touch_pin().is_low() {
+                        break;
+                    }
+                }
+                if let Some(v) = &self.boot_button {
+                    if v.is_low() {
+                        break;
+                    }
+                }
+                if let Some(v) = &self.motion_driver {
+                    let mut motion = v.borrow_mut();
+                    motion.disable_wom()?;
+                    motion.accel_enable(|mut f| {
+                        f.set_freq(Ctr2AccFreq::Hz62p5)
+                            .set_fs(Ctr2AccFullScale::Fs4g)
+                    })?;
+                    motion.gyroscope_enable(|mut f| {
+                        f.set_freq(crate::hardware::QMI8658::Ctr3GyrFreq::Hz62p5)
+                            .set_fs(crate::hardware::QMI8658::Ctr3GyrFullScale::Fs512g)
+                    })?;
+                    if motion.raise_to_wake().unwrap_or(false) {
+                        break;
+                    } else {
+                        motion.gyroscope_disable()?;
+                    }
+                }
+            }
+            FreeRtos::delay_ms(50);
         }
-
-        loop {
-            if let Some(t) = &self.touch_driver {
-                let pin = t.borrow_mut().touch_pin().pin();
-                unsafe {
-                    gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-                }
-            }
-            if let Some(t) = &mut self.boot_button {
-                let pin = t.pin();
-                unsafe {
-                    gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
-                }
-            }
-            if let Some(t) = &self.motion_driver {
-                let mut t = t.borrow_mut();
-                t.enable_wom(50, 6)?;
-                let pin_number = t.pin().pin();
-                unsafe {
-                    gpio_wakeup_enable(
-                        pin_number as gpio_num_t,
-                        gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
-                    );
-                }
-            }
-
+        self.gpio_wake_up_disable()?;
+        if self.state == ScreenState::Sleep {
+            self.wake_up()?;
+        }
+        Ok(())
+    }
+    fn gpio_wake_up_enable(&mut self) -> Result<()> {
+        if let Some(t) = &self.touch_driver {
+            let pin = t.borrow_mut().touch_pin().pin();
             unsafe {
-                esp_sleep_enable_gpio_wakeup();
-                esp_light_sleep_start();
-            }
-            if let Some(v) = &self.boot_button {
-                if v.is_low() {
-                    break;
-                }
-            }
-            if let Some(t) = &self.touch_driver {
-                let tb = t.borrow_mut();
-                if tb.touch_pin().is_low() {
-                    break;
-                }
-            }
-            if let Some(v) = &self.motion_driver {
-                let mut motion = v.borrow_mut();
-                let _ = motion.disable_wom();
-                let _ = motion.accel_enable(|mut f| {
-                    f.set_freq(Ctr2AccFreq::Hz62p5)
-                        .set_fs(Ctr2AccFullScale::Fs4g)
-                });
-                let _ = motion.gyroscope_enable(|mut f| {
-                    f.set_freq(crate::hardware::QMI8658::Ctr3GyrFreq::Hz62p5)
-                        .set_fs(crate::hardware::QMI8658::Ctr3GyrFullScale::Fs512g)
-                });
-                if motion.raise_to_wake().unwrap_or(false) {
-                    break;
-                } else {
-                    let _ = motion.gyroscope_disable();
-                }
+                gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
             }
         }
+        if let Some(t) = &mut self.boot_button {
+            let pin = t.pin();
+            unsafe {
+                gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
+            }
+        }
+        if let Some(t) = &self.motion_driver {
+            let mut t = t.borrow_mut();
+            t.enable_wom(50, 6)?;
+            let pin_number = t.pin().pin();
+            unsafe {
+                gpio_wakeup_enable(
+                    pin_number as gpio_num_t,
+                    gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
+                );
+            }
+        }
+        Ok(())
+    }
+    fn gpio_wake_up_disable(&mut self) -> Result<()> {
         if let Some(t) = &self.touch_driver {
             let pin = t.borrow_mut().touch_pin().pin();
             unsafe {
@@ -362,11 +351,6 @@ where
                 gpio_wakeup_disable(pin as gpio_num_t);
             }
         }
-        FreeRtos::delay_ms(50);
-        // if let Some(bat) = &self.battery_driver {
-        // let _ = bat.poll_power_button_short();
-        // }
-        self.wake_up()?;
         Ok(())
     }
     fn sleep(&mut self) -> Result<()> {
@@ -374,14 +358,68 @@ where
         FreeRtos::delay_ms(120);
         self.display_driver.sleep()?;
         self.state = ScreenState::Sleep;
-        if let Some(bat) = &self.battery_driver {
-            let _ = bat.disable_ldo(LdoChannel::Aldo1);
-            let _ = bat.disable_ldo(LdoChannel::Aldo2);
-        }
         #[cfg(debug_assertions)]
         {
             println!("go_to_sleep");
         }
         Ok(())
+    }
+}
+struct DisplayLineBuffer<'a, D> {
+    line_buf: &'a mut [Rgb565Pixel],
+    driver: &'a mut D,
+    has_even_line: bool,
+}
+
+impl<'a, D> LineBufferProvider for DisplayLineBuffer<'a, D>
+where
+    D: Displayable, // ваш тип display_driver
+{
+    type TargetPixel = Rgb565Pixel;
+
+    fn process_line(
+        &mut self,
+        line: usize,
+        range: core::ops::Range<usize>,
+        render_fn: impl FnOnce(&mut [Rgb565Pixel]),
+    ) {
+        let width = self.line_buf.len() / 2;
+        let is_odd = line % 2 == 1;
+        let offset = if is_odd { width } else { 0 };
+
+        let row = &mut self.line_buf[offset..offset + width];
+        render_fn(&mut row[range]);
+
+        // Ждем нечетную строку, чтобы отправить сразу 2 строки (четную высоту!)
+        if !is_odd {
+            self.has_even_line = true;
+            return;
+        }
+
+        let start_y = if self.has_even_line {
+            line - 1
+        } else {
+            line & !1
+        };
+        self.has_even_line = false;
+
+        for px in self.line_buf.iter_mut() {
+            px.0 = px.0.swap_bytes();
+        }
+
+        let u16_slice = unsafe {
+            std::slice::from_raw_parts(self.line_buf.as_ptr() as *const u16, self.line_buf.len())
+        };
+
+        // Отправляем строго четные координаты: X от 0 до 409 (ширина 410), Y от start_y (четное) до line (нечетное, высота 2)
+        if let Err(e) = self.driver.flush_frame(
+            0,
+            start_y as u16,
+            (width - 1) as u16,
+            line as u16,
+            u16_slice,
+        ) {
+            println!("ошибка flush_frame: {:?}", e);
+        }
     }
 }

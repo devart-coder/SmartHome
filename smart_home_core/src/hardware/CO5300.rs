@@ -57,9 +57,9 @@ impl<'a> DisplayDriverCO5300<'a> {
     fn spi_init(&mut self) -> anyhow::Result<()> {
         let dev_cfg = spi_device_interface_config_t {
             mode: 0,
-            clock_speed_hz: 40_000_000,
+            clock_speed_hz: 80_000_000,
             spics_io_num: 12,
-            queue_size: 1,
+            queue_size: 4,
             flags: SPI_DEVICE_HALFDUPLEX,
             ..Default::default()
         };

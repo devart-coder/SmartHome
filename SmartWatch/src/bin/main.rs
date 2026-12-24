@@ -61,7 +61,7 @@ fn main() -> Result<()> {
     let peripherals = Peripherals::take()?;
     //-------------------------------------------------//
     //---------------------_WIFI_----------------------//
-    let thread = Builder::new()
+    Builder::new()
         .name("WifiThread".into())
         .stack_size(8 * 1024)
         .spawn(|| {
@@ -100,7 +100,7 @@ fn main() -> Result<()> {
         peripherals.i2c0,
         peripherals.pins.gpio15,
         peripherals.pins.gpio14,
-        &I2cConfig::new().baudrate(KiloHertz(100).into()),
+        &I2cConfig::new().baudrate(KiloHertz(400).into()),
     )
     .context("Ошибка на шаге 1: I2C")?;
     let i2c = Arc::new(Mutex::new(i2c));
