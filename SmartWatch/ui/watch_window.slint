@@ -1,5 +1,7 @@
 import { Time, Date, GlobalDateTime } from "global/DateTime.slint";
-import { VerticalBox } from "std-widgets.slint";
+import { VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
+import { QuickSettings } from "settings/quick_settings.slint";
+import { SettingsToggleBlock } from "settings/settings_toggle_block.slint";
 export { Time, Date, GlobalDateTime } from "global/DateTime.slint";
 export component WatchWindow inherits Window {
     Text {
@@ -14,11 +16,50 @@ export component WatchWindow inherits Window {
     in-out property <int> battery-percent;
     in-out property <bool> is-charging;
     in-out property <int> current-page: 0; // 0 = Часы, 1 = Умный дом
-    // Состояния устройств умного дома (Экран 2)
     in-out property <bool> light-living-on: false;
     in-out property <bool> light-bedroom-on: false;
     in-out property <bool> pc-on: true;
     callback toggle-device(string);
+    // Свойства для связи с Rust
+        in-out property <bool> wifi-enabled: true;
+        in-out property <bool> bt-enabled: true;
+        in-out property <bool> dnd-enabled: false;
+        in-out property <float> brightness: 0.8;
+
+        callback settings-changed();
+
+        // Внутреннее состояние шторки
+        property <bool> drawer-open: false;
+        property <bool> is-dragging: false;
+        property <length> drag-offset: 0px;
+
+        // Расчет текущей позиции Y шторки
+        property <length> current-y: root.is-dragging
+            ? clamp((root.drawer-open ? 0px : -root.height) + root.drag-offset, -root.height, 0px)
+            : (root.drawer-open ? 0px : -root.height);
+    // 1. Основной циферблат
+       Rectangle {
+           width: 100%;
+           height: 100%;
+           Text {
+               text: "12:45";
+               color: white;
+               font-size: 64px;
+               font-weight: 700;
+           }
+           Text {
+               y: root.height - 40px;
+               text: "Свайпните вниз для настроек";
+               color: #71717a;
+               font-size: 12px;
+           }
+       }
+    Image {
+           source: @image-url("wallpapers/wp_5.jpg");
+           width: 410px;
+           height: 502px;
+           image-fit: contain;
+       }
     VerticalLayout {
         padding: 20px;
         HorizontalLayout {
@@ -59,7 +100,6 @@ export component WatchWindow inherits Window {
                         text: root.battery-percent + "%";
                         color: #FFFFFF;
                         font-size: 24px;
-                        // font-weight: 700;
                         vertical-alignment: center;
                     }
                 }
@@ -81,12 +121,12 @@ export component WatchWindow inherits Window {
         }
 
         VerticalLayout {
-            x: root.current-page == 0 ? 24px : -410px;
+            x: root.current-page == 0 ? 0px : -410px;
             animate x {
                 duration: 220ms;
                 easing: ease-out;
             }
-            width: root.width - 48px;
+            width: 100%;
             height: 390px;
             padding: 24px;
             spacing: 16px;
@@ -95,10 +135,9 @@ export component WatchWindow inherits Window {
             Rectangle {
                 height: 185px;
                 border-radius: 28px;
-                background: #111113;
+                background: #111113.with-alpha(0.75);
                 border-width: 1px;
                 border-color: #2C2C2E;
-
                 VerticalLayout {
                     alignment: center;
                     spacing: 4px;
@@ -129,7 +168,7 @@ export component WatchWindow inherits Window {
                             running: true;
                             triggered => {
                                 self.state = !self.state;
-                                txt.color = self.state ? #0A84FF : #111113;
+                                txt.color = self.state ? #0A84FF : #111113.with-alpha(0);
                             }
                         }
 
@@ -247,4 +286,129 @@ export component WatchWindow inherits Window {
                     }
                 }
     }
-}
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: 35px;
+        enabled: !root.drawer-open;
+
+        moved => {
+            if (self.pressed) {
+                root.is-dragging = true;
+                root.drag-offset = self.mouse-y - self.pressed-y;
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if (root.is-dragging) {
+                    // Открываем, если протянули больше чем на 60px
+                    if (root.drag-offset > 60px) {
+                        root.drawer-open = true;
+                    }
+                    root.is-dragging = false;
+                    root.drag-offset = 0px;
+                }
+            }
+        }
+    }
+    // 3. Сама выдвижная шторка настроек
+        Rectangle {
+            x: 0;
+            y: root.current-y;
+            width: root.width;
+            height: root.height;
+            background: #18181b;
+            border-radius: 24px;
+
+            // Анимируем только когда пользователь отпустил палец
+            animate y {
+                duration: root.is-dragging ? 0ms : 220ms;
+                easing: ease-out;
+            }
+
+            // Перехват свайпа вверх для закрытия шторки
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                moved => {
+                    if (self.pressed) {
+                        root.is-dragging = true;
+                        root.drag-offset = self.mouse-y - self.pressed-y;
+                    }
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                        if (root.is-dragging) {
+                            // Закрываем, если смахнули вверх больше чем на 60px
+                            if (root.drag-offset < -60px) {
+                                root.drawer-open = false;
+                            }
+                            root.is-dragging = false;
+                            root.drag-offset = 0px;
+                        }
+                    }
+                }
+            }
+
+            // Содержимое шторки
+            VerticalBox {
+                padding: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: "Быстрые настройки";
+                    color: #a1a1aa;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalBox {
+                    alignment: center;
+                    spacing: 12px;
+
+                    SettingsToggleBlock {
+                        label: "Wi-Fi";
+                        active <=> root.wifi-enabled;
+                        toggled => { root.settings-changed(); }
+                    }
+                    SettingsToggleBlock {
+                        label: "Bluetooth";
+                        active <=> root.bt-enabled;
+                        toggled => { root.settings-changed(); }
+                    }
+                    SettingsToggleBlock {
+                        label: "Не беспокоить";
+                        active <=> root.dnd-enabled;
+                        toggled => { root.settings-changed(); }
+                    }
+                }
+
+                // Ползунок яркости
+                VerticalBox {
+                    spacing: 4px;
+                    Text {
+                        text: "Яркость: " + Math.round(root.brightness * 100) + "%";
+                        color: white;
+                        font-size: 12px;
+                    }
+                    Slider {
+                        minimum: 0.1;
+                        maximum: 1.0;
+                        value <=> root.brightness;
+                        changed => { root.settings-changed(); }
+                    }
+                }
+
+                // Визуальный "язычок" внизу шторки
+                Rectangle {
+                    width: 48px;
+                    height: 5px;
+                    border-radius: 3px;
+                    background: #52525b;
+                    x: (parent.width - self.width) / 2 - 24px;
+                }
+            }
+        }
+    }

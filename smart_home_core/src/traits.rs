@@ -10,6 +10,7 @@ pub mod i2c_deviceable;
 pub mod motionable;
 pub mod raise_to_wakeable;
 pub mod touchable;
+pub mod watch_drivers;
 
 pub use display_brightness::BrightnessControl;
 pub use display_brightness::BrightnessControl::HighBrightness;

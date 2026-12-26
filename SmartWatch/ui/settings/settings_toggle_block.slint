@@ -1,0 +1,30 @@
+
+import { VerticalBox } from "std-widgets.slint";
+export component SettingsToggleBlock inherits Rectangle {
+in property <string> label;
+    in-out property <bool> active;
+    callback toggled(bool);
+
+    width: 90px;
+    height: 75px;
+    border-radius: 16px;
+    background: root.active ? #3b82f6 : #27272a;
+    animate background { duration: 150ms; }
+
+    VerticalBox {
+        alignment: center;
+        Text {
+            text: root.label;
+            color: white;
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.active = !root.active;
+            root.toggled(root.active);
+        }
+    }
+}

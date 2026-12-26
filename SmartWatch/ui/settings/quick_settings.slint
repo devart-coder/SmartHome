@@ -1,0 +1,107 @@
+import { HorizontalBox, VerticalBox, Slider } from "std-widgets.slint";
+import { SettingsToggleBlock } from "settings_toggle_block.slint";
+export component QuickSettings inherits Rectangle {
+// Свойства для связи с Rust
+    in-out property <bool> wifi-enabled: true;
+    in-out property <bool> bt-enabled: true;
+    in-out property <bool> dnd-enabled: false;
+    in-out property <float> brightness: 0.8;
+
+    property <bool> drawer-open: false;
+    property <bool> is-dragging: false;
+    property <length> drag-offset: 0px;
+// 3. Сама выдвижная шторка настроек
+        x: 0;
+        // y: root.current-y;
+        y: 0;
+        // width: root.width;
+        // height: root.height;
+        background: #18181b;
+        border-radius: 24px;
+
+        // Анимируем только когда пользователь отпустил палец
+        animate y {
+            duration: root.is-dragging ? 0ms : 220ms;
+            easing: ease-out;
+        }
+
+        // Перехват свайпа вверх для закрытия шторки
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            moved => {
+                if (self.pressed) {
+                    root.is-dragging = true;
+                    root.drag-offset = self.mouse-y - self.pressed-y;
+                }
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    if (root.is-dragging) {
+                        // Закрываем, если смахнули вверх больше чем на 60px
+                        if (root.drag-offset < -60px) {
+                            root.drawer-open = false;
+                        }
+                        root.is-dragging = false;
+                        root.drag-offset = 0px;
+                    }
+                }
+            }
+        }
+
+        // Содержимое шторки
+        VerticalBox {
+            padding: 24px;
+            spacing: 16px;
+            alignment: center;
+
+            Text {
+                text: "Быстрые настройки";
+                color: #a1a1aa;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+
+            HorizontalBox {
+                alignment: center;
+                spacing: 12px;
+
+                SettingsToggleBlock {
+                    label: "Wi-Fi";
+                    active <=> root.wifi-enabled;
+                }
+                SettingsToggleBlock {
+                    label: "Bluetooth";
+                    active <=> root.bt-enabled;
+                }
+                SettingsToggleBlock {
+                    label: "Не беспокоить";
+                    active <=> root.dnd-enabled;
+                }
+            }
+
+            // Ползунок яркости
+            VerticalBox {
+                spacing: 4px;
+                Text {
+                    text: "Яркость: " + Math.round(root.brightness * 100) + "%";
+                    color: white;
+                    font-size: 12px;
+                }
+                Slider {
+                    minimum: 0.1;
+                    maximum: 1.0;
+                    value <=> root.brightness;
+                }
+            }
+
+            // Визуальный "язычок" внизу шторки
+            Rectangle {
+                width: 48px;
+                height: 5px;
+                border-radius: 3px;
+                background: #52525b;
+                x: (parent.width - self.width) / 2 - 24px;
+            }
+        }
+    }

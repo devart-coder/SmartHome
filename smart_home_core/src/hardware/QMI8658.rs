@@ -1,7 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use esp_idf_hal::{delay::FreeRtos, i2c::I2cDriver, units::Hertz};
+use esp_idf_hal::{
+    delay::FreeRtos,
+    gpio::{Gpio21, Input, PinDriver, Pull},
+    i2c::I2cDriver,
+    units::Hertz,
+};
 
 use crate::traits::{
     accelerometerable::Accelerometerable,
@@ -171,11 +176,15 @@ pub enum Ctrl9Commands {
     MotionDetect = 0x0E,
 }
 pub struct DriverQMI8658<'a> {
+    pin_interrupt: PinDriver<'a, Input>,
     i2c: Arc<Mutex<I2cDriver<'a>>>,
 }
 impl<'a> DriverQMI8658<'a> {
-    pub fn new(i2c: Arc<Mutex<I2cDriver<'a>>>) -> Result<Self> {
-        let driver = Self { i2c };
+    pub fn new(pin_interrupt: Gpio21<'a>, i2c: Arc<Mutex<I2cDriver<'a>>>) -> Result<Self> {
+        let driver = Self {
+            i2c,
+            pin_interrupt: PinDriver::input(pin_interrupt, Pull::Down)?,
+        };
         driver.write_reg(QMI8659Registers::Reset as u8, 0xB0)?;
         FreeRtos::delay_ms(30);
         driver.write_reg(QMI8659Registers::Ctr9 as u8, Ctrl9Commands::Ack as u8)?;
@@ -321,7 +330,6 @@ impl<'a> Motionable for DriverQMI8658<'a> {
                 .build(),
         )?;
 
-        // 3. Настраиваем обычный режим: 62.5 Гц, ±4g
         self.write_reg(
             QMI8659Registers::Ctr2 as u8,
             Ctr2ValueBuilder::builder(0)
@@ -330,7 +338,6 @@ impl<'a> Motionable for DriverQMI8658<'a> {
                 .build(),
         )?;
 
-        // 4. Запускаем акселерометр (и добавь .gyr_enable(), когда вернёшь гироскоп)
         self.write_reg(
             QMI8659Registers::Ctr7 as u8,
             Ctr7ValueBuilder::builder(0).build(),
@@ -346,7 +353,7 @@ impl<'a> Motionable for DriverQMI8658<'a> {
             FreeRtos::delay_ms(20);
             let (ax, ay, az) = self.read_accel()?;
             let (_, gy, _) = self.read_gyro()?;
-            if gy.abs() > 50.0 {
+            if gy > 125.0 {
                 wrist_turned = true;
             }
             let facing_user = az <= -0.55 && ax.abs() < 0.80 && ay.abs() < 0.75;
@@ -355,6 +362,9 @@ impl<'a> Motionable for DriverQMI8658<'a> {
             }
         }
         Ok(false)
+    }
+    fn pin(&self) -> &PinDriver<'a, Input> {
+        &self.pin_interrupt
     }
 }
 impl<'a> Accelerometerable for DriverQMI8658<'a> {
@@ -415,7 +425,6 @@ impl<'a> Gyroscopable for DriverQMI8658<'a> {
         ctr7 = Ctr7ValueBuilder::builder(ctr7).gyr_disable().build();
         self.write_reg(QMI8659Registers::Ctr7 as u8, ctr7)?;
         esp_idf_hal::delay::FreeRtos::delay_ms(40);
-
         Ok(())
     }
     fn read_gyro(&self) -> Result<(f32, f32, f32)> {

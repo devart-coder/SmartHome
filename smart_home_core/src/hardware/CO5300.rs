@@ -46,7 +46,7 @@ impl<'a> DisplayDriverCO5300<'a> {
         display.set_tearing_mode(TearingEffectMode::VBlanking)?;
 
         display.set_brightness_control(BrightnessControl::ManualSmooth)?;
-        display.set_brightness_level_by_per(50 / 2)?;
+        display.set_brightness_level_by_per(50)?;
         FreeRtos::delay_ms(10);
 
         display.sleep_out()?;
@@ -57,9 +57,9 @@ impl<'a> DisplayDriverCO5300<'a> {
     fn spi_init(&mut self) -> anyhow::Result<()> {
         let dev_cfg = spi_device_interface_config_t {
             mode: 0,
-            clock_speed_hz: 40_000_000,
+            clock_speed_hz: 80_000_000,
             spics_io_num: 12,
-            queue_size: 1,
+            queue_size: 4,
             flags: SPI_DEVICE_HALFDUPLEX,
             ..Default::default()
         };

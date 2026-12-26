@@ -4,6 +4,7 @@ use crate::traits::i2c_deviceable::I2cDeviceable;
 use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
+    gpio::{Gpio10, Input, PinDriver, Pull},
     i2c::{I2cConfig, I2cDriver},
 };
 
@@ -27,15 +28,44 @@ pub enum Axp2101Reg {
 }
 #[repr(u8)]
 pub enum ChargeCurrent {
+    Max100mA = 0x04,
+    Max125mA = 0x05,
+    Max150mA = 0x06,
+    Max175mA = 0x07,
     Max200mA = 0x08,
-    Max300mA = 0x0A,
-    Max400mA = 0x0C,
-    Max500mA = 0x10,
+    Max300mA = 0x09,
+    Max400mA = 0x0A,
+    Max500mA = 0x0B,
+    Max600mA = 0x0C,
+    Max700mA = 0x0D,
+    Max800mA = 0x0E,
+    Max900mA = 0x0F,
+    Max1000mA = 0x10,
+}
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LdoChannel {
+    ///Аналоговое и цифровое питание микрофона (ES7210) и аудиокодека (ES8311).
+    Aldo1 = 1 << 0, // 0x01
+    ///Питание аудиотракта (ES7210 / ES8311) и периферийной шины 3.3 В.
+    Aldo2 = 1 << 1, // 0x02
+    ///Питание датчиков (QMI8658C и RTC PCF85063) / логики экрана.
+    Aldo3 = 1 << 2, // 0x04
+    Aldo4 = 1 << 3, // 0x04
+    ///Питание матрицы/логики AMOLED-дисплея (CO5300) и тачскрина (FT3168).
+    Bldo1 = 1 << 4, // 0x10
+    Bldo2 = 1 << 5, // 0x20
+    CpuSldo = 1 << 6, // 0x40
+    Dldo1 = 1 << 7, // 0x80
 }
 pub struct BatteryDriverAXP1201 {
     i2c: Arc<Mutex<I2cDriver<'static>>>,
+    power_pin: Option<PinDriver<'static, Input>>,
 }
 impl Batteryable for BatteryDriverAXP1201 {
+    fn power_pin<'a>(&self) -> &Option<PinDriver<'a, Input>> {
+        &self.power_pin
+    }
     fn is_enable_poll_power_button_short(&self) -> Result<bool> {
         let res = self.read_reg(Axp2101Reg::IrqEn1 as u8)?;
         Ok((res & 0x08) != 0)
@@ -46,14 +76,20 @@ impl Batteryable for BatteryDriverAXP1201 {
         self.write_reg(Axp2101Reg::IrqStatus1 as u8, 0xFF)?;
         Ok(())
     }
-    fn default(i2c: Arc<Mutex<I2cDriver<'static>>>) -> Result<Self> {
-        let mut driver = Self { i2c };
+    fn default(
+        power_pin: Option<Gpio10<'static>>,
+        i2c: Arc<Mutex<I2cDriver<'static>>>,
+    ) -> Result<Self> {
+        let power_pin = power_pin
+            .map(|pin| PinDriver::input(pin, Pull::Up))
+            .transpose()?;
+        let driver = Self { i2c, power_pin };
         driver.write_reg(Axp2101Reg::LdoEnable0 as u8, 0x1F)?;
         driver.write_reg(Axp2101Reg::Aldo1Voltage as u8, 0x1C)?; // 3.3V
         driver.write_reg(Axp2101Reg::Aldo2Voltage as u8, 0x1C)?; // 3.3V
         driver.write_reg(
             Axp2101Reg::ChargeCurrent as u8,
-            ChargeCurrent::Max200mA as u8,
+            ChargeCurrent::Max300mA as u8, //default
         )?;
         driver.set_enable_poll_power_button_short()?;
         FreeRtos::delay_ms(50);
@@ -81,6 +117,21 @@ impl Batteryable for BatteryDriverAXP1201 {
     /// Полностью выключает питание платы
     fn power_off(&self) -> Result<()> {
         self.write_reg(Axp2101Reg::CommonConfig as u8, 0x01)
+    }
+    /// Включает один или несколько каналов LDO
+    fn enable_ldo(&self, channel: LdoChannel) -> Result<()> {
+        let mut reg = self.read_reg(Axp2101Reg::LdoEnable0 as u8)?;
+        reg |= channel as u8;
+        self.write_reg(Axp2101Reg::LdoEnable0 as u8, reg)?;
+        Ok(())
+    }
+
+    /// Отключает только указанные каналы LDO
+    fn disable_ldo(&self, channel: LdoChannel) -> Result<()> {
+        let mut reg = self.read_reg(Axp2101Reg::LdoEnable0 as u8)?;
+        reg &= !(channel as u8);
+        self.write_reg(Axp2101Reg::LdoEnable0 as u8, reg)?;
+        Ok(())
     }
 }
 impl I2cDeviceable for BatteryDriverAXP1201 {
