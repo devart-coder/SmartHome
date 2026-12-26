@@ -32,15 +32,20 @@ use slint::{
 
 use crate::{
     hardware::{
-        AXP2101::LdoChannel,
-        QMI8658::{Ctr2AccFreq, Ctr2AccFullScale},
+        AXP2101::{Axp2101Reg, BatteryDriverAXP1201, LdoChannel},
+        CO5300::DisplayDriverCO5300,
+        FT3168::TouchScreenDriverFT3168,
+        QMI8658::{Ctr2AccFreq, Ctr2AccFullScale, DriverQMI8658},
     },
     traits::{
+        DisplayBrightness,
+        accelerometerable::Accelerometerable,
         batteryable::{self, Batteryable},
         display_config,
         display_driver::Displayable,
+        display_power::DisplayPower,
+        gyroscopable::Gyroscopable,
         motionable::Motionable,
-        raise_to_wakeable::WakeSensitivity,
         touchable::Touchable,
     },
 };
@@ -65,30 +70,55 @@ impl Platform for EspWatchPlatform {
         self.start_time.elapsed()
     }
 }
-pub struct WatchDriversConfig<D, T, B, M>
+
+#[derive(PartialEq, Eq)]
+pub enum BootButtonState {
+    ActionsByButtonOnly,
+    AnyActions,
+}
+pub struct WatchDriversConfigBuilder<T>
 where
-    D: Displayable,
-    T: Touchable,
-    B: Batteryable,
-    M: Motionable,
+    T: WatchDrivers,
 {
-    pub display_driver: D,
-    pub battery_driver: Option<B>,
-    pub touch_driver: Option<T>,
-    pub motion_driver: Option<M>,
+    pub display_driver: T::Display,
+    pub battery_driver: Option<Rc<T::Battery>>,
+    pub touch_driver: Option<Rc<RefCell<T::Touch>>>,
+    pub motion_driver: Option<Rc<RefCell<T::Motion>>>,
 }
 
-pub struct Watch<'a, D, T, B, M>
+pub struct WatchDriversConfig<T>
 where
-    D: Displayable,
-    T: Touchable,
-    B: Batteryable,
-    M: Motionable,
+    T: WatchDrivers,
 {
-    display_driver: D,
-    touch_driver: Option<Rc<RefCell<T>>>,
-    battery_driver: Option<Rc<B>>,
-    motion_driver: Option<Rc<RefCell<M>>>,
+    drivers: WatchDriversConfigBuilder<T>,
+}
+impl<T> WatchDriversConfig<T>
+where
+    T: WatchDrivers,
+{
+    pub fn new(config: WatchDriversConfigBuilder<T>) -> Self {
+        Self { drivers: config }
+    }
+}
+
+pub trait WatchDrivers {
+    type Display: Displayable + 'static;
+    type Touch: Touchable + 'static;
+    type Battery: Batteryable + 'static;
+    type Motion: Motionable + 'static;
+}
+pub struct WatchStruct;
+impl WatchDrivers for WatchStruct {
+    type Display = DisplayDriverCO5300<'static>;
+    type Touch = TouchScreenDriverFT3168<'static>;
+    type Battery = BatteryDriverAXP1201;
+    type Motion = DriverQMI8658<'static>;
+}
+pub struct Watch<'a, T>
+where
+    T: WatchDrivers,
+{
+    drivers: Rc<RefCell<WatchDriversConfigBuilder<T>>>,
     window: Rc<MinimalSoftwareWindow>,
     state: ScreenState,
     frame_buffer: Vec<Rgb565Pixel>,
@@ -97,32 +127,23 @@ where
     boot_button: Option<PinDriver<'a, Input>>,
 }
 
-impl<'a, D, T, B, M> Watch<'a, D, T, B, M>
+impl<'a, T> Watch<'a, T>
 where
-    D: Displayable,
-    T: Touchable,
-    B: Batteryable,
-    M: Motionable,
+    T: WatchDrivers,
 {
     const WIDTH: usize = 410;
     const HEIGHT: usize = 502;
     pub fn new(
         boot_pin: Option<Gpio0<'a>>,
-        drivers_config: WatchDriversConfig<D, T, B, M>,
+        drivers_config: WatchDriversConfigBuilder<T>,
         width: usize,
         height: usize,
     ) -> anyhow::Result<Self> {
-        Ok(Self::from_config(
-            boot_pin,
-            // power_pin,
-            drivers_config,
-            width,
-            height,
-        )?)
+        Ok(Self::from_config(boot_pin, drivers_config, width, height)?)
     }
     pub fn new_with_default_size(
         boot_pin: Option<Gpio0<'a>>,
-        drivers_config: WatchDriversConfig<D, T, B, M>,
+        drivers_config: WatchDriversConfigBuilder<T>,
     ) -> anyhow::Result<Self> {
         Ok(Self::from_config(
             boot_pin,
@@ -133,28 +154,22 @@ where
     }
     fn from_config(
         boot_pin: Option<Gpio0<'a>>,
-        drivers_config: WatchDriversConfig<D, T, B, M>,
+        drivers_config: WatchDriversConfigBuilder<T>,
         width: usize,
         height: usize,
     ) -> anyhow::Result<Self> {
         let boot_button = boot_pin
             .map(|v| PinDriver::input(v, Pull::Up))
             .transpose()?;
+
         let watch = Self {
-            display_driver: drivers_config.display_driver,
+            drivers: Rc::new(RefCell::new(drivers_config)),
+            current_brightness_level: 50,
+            boot_button,
             window: MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer),
             state: ScreenState::Active,
             frame_buffer: vec![Rgb565Pixel(0); width * height],
             last_activity: Instant::now(),
-            touch_driver: drivers_config
-                .touch_driver
-                .map(|driver| Rc::new(RefCell::new(driver))),
-            battery_driver: drivers_config.battery_driver.map(Rc::new),
-            motion_driver: drivers_config
-                .motion_driver
-                .map(|driver| Rc::new(RefCell::new(driver))),
-            current_brightness_level: 50,
-            boot_button,
         };
         watch
             .window
@@ -166,17 +181,7 @@ where
         Ok(watch)
     }
     fn draw(&mut self) {
-        // let mut line_buf = [slint::platform::software_renderer::Rgb565Pixel(0); Self::WIDTH * 2];
-        // self.window.draw_if_needed(|renderer| {
-        //     renderer.render_by_line(DisplayLineBuffer {
-        //         line_buf: &mut self.frame_buffer,
-        //         driver: &mut self.display_driver,
-        //         has_even_line: false,
-        //     });
-        // });
-
         self.window.draw_if_needed(|renderer| {
-            // 1. Slint обновляет в self.frame_buffer ТОЛЬКО изменившиеся пиксели
             let region = renderer.render(&mut self.frame_buffer, Self::WIDTH);
 
             let size = region.bounding_box_size();
@@ -204,6 +209,8 @@ where
 
                 // 4. Отправляем по SPI ТОЛЬКО изменившийся кусок
                 let _ = self
+                    .drivers
+                    .borrow_mut()
                     .display_driver
                     .flush_frame(x0 as u16, y0 as u16, x1 as u16, y1 as u16, &dirty_buf);
             }
@@ -211,31 +218,36 @@ where
     }
     pub fn battery_show<F>(&self, mut f: F)
     where
-        F: FnMut(Option<Rc<B>>, Option<Rc<RefCell<M>>>) + 'static,
-        B: 'static,
-        M: 'static,
+        F: FnMut(Option<Rc<T::Battery>>, Option<Rc<RefCell<T::Motion>>>) + 'static,
     {
-        let driver = self.battery_driver.clone();
-        let md = self.motion_driver.clone();
+        let b = self.drivers.borrow_mut().battery_driver.clone();
+        let m = self.drivers.borrow_mut().motion_driver.clone();
         let timer = Timer::default();
         timer.start(
             slint::TimerMode::Repeated,
             Duration::from_secs(1),
-            move || f(driver.clone(), md.clone()),
+            move || f(b.clone(), m.clone()),
         );
         Box::leak(Box::new(timer));
     }
     pub fn run<F>(&mut self, f: F) -> Result<()>
     where
-        F: Fn() -> anyhow::Result<()>,
+        F: Fn(Rc<RefCell<WatchDriversConfigBuilder<T>>>) -> anyhow::Result<()>,
     {
-        let battery = self.battery_driver.clone();
-        let touch = self.touch_driver.clone();
+        {
+            let drivers = self.drivers.borrow_mut();
+            if let Some(t) = &drivers.touch_driver {
+                let pin = t.borrow_mut().touch_pin().pin();
+                unsafe {
+                    gpio_sleep_sel_en(pin as gpio_num_t);
+                }
+            }
 
-        if let Some(t) = &touch {
-            let pin = t.borrow_mut().touch_pin().pin();
-            unsafe {
-                gpio_sleep_sel_en(pin as gpio_num_t);
+            if let Some(t) = &drivers.motion_driver {
+                let pin = t.borrow_mut().pin().pin();
+                unsafe {
+                    gpio_sleep_sel_en(pin as gpio_num_t);
+                }
             }
         }
         if let Some(t) = &self.boot_button {
@@ -244,19 +256,20 @@ where
                 gpio_sleep_sel_en(pin as gpio_num_t);
             }
         }
-        if let Some(t) = &self.motion_driver {
-            let pin = t.borrow_mut().pin().pin();
-            unsafe {
-                gpio_sleep_sel_en(pin as gpio_num_t);
-            }
-        }
+
+        let mut last_boot_press = Instant::now();
         loop {
             slint::platform::update_timers_and_animations();
-            if let Some(event) = touch.clone().unwrap().borrow_mut().poll() {
-                if self.state != ScreenState::Active {
-                    self.wake_up()?;
-                } else {
-                    self.window.dispatch_event(event);
+            f(self.drivers.clone())?;
+            let touch = self.drivers.borrow().touch_driver.clone();
+            if let Some(entity) = touch {
+                if let Some(event) = entity.borrow_mut().poll() {
+                    self.last_activity = Instant::now();
+                    if self.state != ScreenState::Active {
+                        self.wake_up()?;
+                    } else {
+                        self.window.dispatch_event(event);
+                    }
                 }
             }
             if self.last_activity.elapsed() > Duration::from_secs(20) {
@@ -265,33 +278,42 @@ where
                 }
             } else if self.last_activity.elapsed() > Duration::from_secs(10) {
                 if self.state == ScreenState::Active {
-                    self.display_driver.set_brightness_level_by_per(10)?;
+                    self.drivers
+                        .borrow_mut()
+                        .display_driver
+                        .set_brightness_level_by_per(10)?;
                     self.state = ScreenState::Dimmed;
                 }
             }
-            if let Ok(button_is_pressed) = battery.as_ref().unwrap().poll_power_button_short() {
-                if button_is_pressed == true {
-                    self.sleep_light()?;
+            if let Some(button) = &self.boot_button {
+                if last_boot_press.elapsed() > Duration::from_millis(350) {
+                    last_boot_press = Instant::now();
+                    self.last_activity = Instant::now();
+                    if button.is_low() {
+                        self.sleep_light()?;
+                    }
                 }
             }
             self.draw();
         }
     }
     fn wake_up(&mut self) -> Result<()> {
+        self.last_activity = Instant::now();
         match self.state {
             ScreenState::Active => return Ok(()),
             ScreenState::Dimmed => {}
             ScreenState::Sleep => {
-                self.display_driver.sleep_out()?;
+                self.drivers.borrow_mut().display_driver.sleep_out()?;
                 FreeRtos::delay_ms(120);
-                self.display_driver.display_on()?;
+                self.drivers.borrow_mut().display_driver.display_on()?;
                 FreeRtos::delay_ms(120);
             }
         }
-        self.display_driver
+        self.drivers
+            .borrow_mut()
+            .display_driver
             .set_brightness_level_by_per(self.current_brightness_level)?;
         self.state = ScreenState::Active;
-        self.last_activity = Instant::now();
         Ok(())
     }
     fn sleep_light(&mut self) -> Result<()> {
@@ -303,18 +325,18 @@ where
                     esp_sleep_enable_gpio_wakeup();
                     esp_light_sleep_start();
                 }
-                if let Some(t) = &self.touch_driver {
-                    let tb = t.borrow_mut();
-                    if tb.touch_pin().is_low() {
-                        break;
-                    }
-                }
                 if let Some(v) = &self.boot_button {
                     if v.is_low() {
                         break;
                     }
                 }
-                if let Some(v) = &self.motion_driver {
+                if let Some(t) = &self.drivers.borrow_mut().touch_driver {
+                    let tb = t.borrow_mut();
+                    if tb.touch_pin().is_low() {
+                        break;
+                    }
+                }
+                if let Some(v) = &self.drivers.borrow_mut().motion_driver {
                     let mut motion = v.borrow_mut();
                     motion.disable_wom()?;
                     motion.accel_enable(|mut f| {
@@ -341,7 +363,7 @@ where
         Ok(())
     }
     fn gpio_wake_up_enable(&mut self) -> Result<()> {
-        if let Some(t) = &self.touch_driver {
+        if let Some(t) = &self.drivers.borrow_mut().touch_driver {
             let pin = t.borrow_mut().touch_pin().pin();
             unsafe {
                 gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
@@ -353,7 +375,7 @@ where
                 gpio_wakeup_enable(pin as gpio_num_t, gpio_int_type_t_GPIO_INTR_LOW_LEVEL);
             }
         }
-        if let Some(t) = &self.motion_driver {
+        if let Some(t) = &self.drivers.borrow_mut().motion_driver {
             let mut t = t.borrow_mut();
             t.enable_wom(50, 6)?;
             let pin_number = t.pin().pin();
@@ -367,13 +389,13 @@ where
         Ok(())
     }
     fn gpio_wake_up_disable(&mut self) -> Result<()> {
-        if let Some(t) = &self.touch_driver {
+        if let Some(t) = &self.drivers.borrow_mut().touch_driver {
             let pin = t.borrow_mut().touch_pin().pin();
             unsafe {
                 gpio_wakeup_disable(pin as gpio_num_t);
             }
         }
-        if let Some(t) = &self.motion_driver {
+        if let Some(t) = &self.drivers.borrow_mut().motion_driver {
             let pin = t.borrow_mut().pin().pin();
             unsafe {
                 gpio_wakeup_disable(pin as gpio_num_t);
@@ -388,9 +410,9 @@ where
         Ok(())
     }
     fn sleep(&mut self) -> Result<()> {
-        self.display_driver.display_off()?;
+        self.drivers.borrow_mut().display_driver.display_off()?;
         FreeRtos::delay_ms(120);
-        self.display_driver.sleep()?;
+        self.drivers.borrow_mut().display_driver.sleep()?;
         self.state = ScreenState::Sleep;
         #[cfg(debug_assertions)]
         {
@@ -424,7 +446,6 @@ where
         let row = &mut self.line_buf[offset..offset + width];
         render_fn(&mut row[range]);
 
-        // Ждем нечетную строку, чтобы отправить сразу 2 строки (четную высоту!)
         if !is_odd {
             self.has_even_line = true;
             return;
@@ -445,7 +466,6 @@ where
             std::slice::from_raw_parts(self.line_buf.as_ptr() as *const u16, self.line_buf.len())
         };
 
-        // Отправляем строго четные координаты: X от 0 до 409 (ширина 410), Y от start_y (четное) до line (нечетное, высота 2)
         if let Err(e) = self.driver.flush_frame(
             0,
             start_y as u16,
