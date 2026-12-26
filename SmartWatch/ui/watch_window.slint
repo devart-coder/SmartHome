@@ -290,7 +290,7 @@ export component WatchWindow inherits Window {
         x: 0;
         y: 0;
         width: root.width;
-        height: 35px;
+        height: root.height;
         enabled: !root.drawer-open;
 
         moved => {
@@ -302,8 +302,8 @@ export component WatchWindow inherits Window {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                 if (root.is-dragging) {
-                    // Открываем, если протянули больше чем на 60px
-                    if (root.drag-offset > 60px) {
+                    // Открываем, если протянули больше чем на 100px
+                    if (root.drag-offset > 50px) {
                         root.drawer-open = true;
                     }
                     root.is-dragging = false;
@@ -341,7 +341,7 @@ export component WatchWindow inherits Window {
                     if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
                         if (root.is-dragging) {
                             // Закрываем, если смахнули вверх больше чем на 60px
-                            if (root.drag-offset < -60px) {
+                            if (root.drag-offset < -50px) {
                                 root.drawer-open = false;
                             }
                             root.is-dragging = false;
@@ -355,59 +355,104 @@ export component WatchWindow inherits Window {
             VerticalBox {
                 padding: 24px;
                 spacing: 16px;
-                alignment: center;
-
-                Text {
-                    text: "Быстрые настройки";
-                    color: #a1a1aa;
-                    font-size: 14px;
-                    horizontal-alignment: center;
-                }
-
-                HorizontalBox {
-                    alignment: center;
-                    spacing: 12px;
-
-                    SettingsToggleBlock {
-                        label: "Wi-Fi";
-                        active <=> root.wifi-enabled;
-                        toggled => { root.settings-changed(); }
-                    }
-                    SettingsToggleBlock {
-                        label: "Bluetooth";
-                        active <=> root.bt-enabled;
-                        toggled => { root.settings-changed(); }
-                    }
-                    SettingsToggleBlock {
-                        label: "Не беспокоить";
-                        active <=> root.dnd-enabled;
-                        toggled => { root.settings-changed(); }
-                    }
-                }
-
-                // Ползунок яркости
-                VerticalBox {
-                    spacing: 4px;
+                alignment: space_between;
+                VerticalLayout{
+                    alignment:start;
+                    spacing:10px;
                     Text {
-                        text: "Яркость: " + Math.round(root.brightness * 100) + "%";
-                        color: white;
-                        font-size: 12px;
+                        text: "Настройки";
+                        color: #a1a1aa;
+                        font-size: 28px;
+                        horizontal-alignment: center;
                     }
-                    Slider {
-                        minimum: 0.1;
-                        maximum: 1.0;
-                        value <=> root.brightness;
-                        changed => { root.settings-changed(); }
+                    Rectangle{
+                        color:root.background.darker(0.5);
+                        border-radius:10px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 12px;
+                            padding:10px;
+                            HorizontalLayout{
+                                alignment:center;
+                                spacing:10px;
+                                SettingsToggleBlock {
+                                    label: "Wi-Fi";
+                                    active <=> root.wifi-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Bluetooth";
+                                    active <=> root.bt-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Не беспокоить";
+                                    active <=> root.dnd-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                            }
+                            HorizontalLayout{
+                                alignment:center;
+                                spacing:10px;
+                                SettingsToggleBlock {
+                                    label: "Wi-Fi";
+                                    active <=> root.wifi-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Bluetooth";
+                                    active <=> root.bt-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Не беспокоить";
+                                    active <=> root.dnd-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                            }
+                            HorizontalLayout{
+                                alignment:center;
+                                spacing:10px;
+                                SettingsToggleBlock {
+                                    label: "Wi-Fi";
+                                    active <=> root.wifi-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Bluetooth";
+                                    active <=> root.bt-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                                SettingsToggleBlock {
+                                    label: "Не беспокоить";
+                                    active <=> root.dnd-enabled;
+                                    toggled => { root.settings-changed(); }
+                                }
+                            }
+                            VerticalBox {
+                                                    spacing: 4px;
+                                                    Slider {
+                                                        minimum: 0;
+                                                        maximum: 100;
+                                                        value <=> root.brightness;
+                                                        changed => { root.settings-changed(); }
+                                                    }
+                                                }
+                        }
+                    // Ползунок яркости
+
                     }
                 }
-
+                VerticalLayout{
                 // Визуальный "язычок" внизу шторки
-                Rectangle {
-                    width: 48px;
-                    height: 5px;
-                    border-radius: 3px;
-                    background: #52525b;
-                    x: (parent.width - self.width) / 2 - 24px;
+                    alignment:center;
+                    Rectangle {
+                        width: 410px/2;
+                        height: 5px;
+                        border-radius: 3px;
+                        background: #52525b;
+                        x: self.width/2 - 24px;
+                    }
                 }
             }
         }
