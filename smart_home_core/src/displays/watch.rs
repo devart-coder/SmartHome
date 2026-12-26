@@ -47,6 +47,7 @@ use crate::{
         gyroscopable::Gyroscopable,
         motionable::Motionable,
         touchable::Touchable,
+        watch_drivers::WatchDrivers,
     },
 };
 #[derive(PartialEq, Clone, Copy)]
@@ -76,6 +77,9 @@ pub enum BootButtonState {
     ActionsByButtonOnly,
     AnyActions,
 }
+
+pub struct WatchStruct;
+
 pub struct WatchDriversConfigBuilder<T>
 where
     T: WatchDrivers,
@@ -86,28 +90,6 @@ where
     pub motion_driver: Option<Rc<RefCell<T::Motion>>>,
 }
 
-pub struct WatchDriversConfig<T>
-where
-    T: WatchDrivers,
-{
-    drivers: WatchDriversConfigBuilder<T>,
-}
-impl<T> WatchDriversConfig<T>
-where
-    T: WatchDrivers,
-{
-    pub fn new(config: WatchDriversConfigBuilder<T>) -> Self {
-        Self { drivers: config }
-    }
-}
-
-pub trait WatchDrivers {
-    type Display: Displayable + 'static;
-    type Touch: Touchable + 'static;
-    type Battery: Batteryable + 'static;
-    type Motion: Motionable + 'static;
-}
-pub struct WatchStruct;
 impl WatchDrivers for WatchStruct {
     type Display = DisplayDriverCO5300<'static>;
     type Touch = TouchScreenDriverFT3168<'static>;
@@ -264,7 +246,6 @@ where
             let touch = self.drivers.borrow().touch_driver.clone();
             if let Some(entity) = touch {
                 if let Some(event) = entity.borrow_mut().poll() {
-                    self.last_activity = Instant::now();
                     if self.state != ScreenState::Active {
                         self.wake_up()?;
                     } else {
@@ -286,12 +267,8 @@ where
                 }
             }
             if let Some(button) = &self.boot_button {
-                if last_boot_press.elapsed() > Duration::from_millis(350) {
-                    last_boot_press = Instant::now();
-                    self.last_activity = Instant::now();
-                    if button.is_low() {
-                        self.sleep_light()?;
-                    }
+                if button.is_low() {
+                    self.sleep_light()?;
                 }
             }
             self.draw();

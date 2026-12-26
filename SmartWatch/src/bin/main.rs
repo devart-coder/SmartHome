@@ -31,9 +31,7 @@ use slint::{
     },
 };
 use smart_home_core::{
-    displays::watch::{
-        Watch, WatchDrivers, WatchDriversConfig, WatchDriversConfigBuilder, WatchStruct,
-    },
+    displays::watch::{Watch, WatchDriversConfigBuilder, WatchStruct},
     hardware::{
         AXP2101::BatteryDriverAXP1201,
         CO5300::DisplayDriverCO5300,
