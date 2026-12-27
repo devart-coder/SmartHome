@@ -2,6 +2,7 @@ import { Time, Date, GlobalDateTime } from "global/DateTime.slint";
 import { VerticalBox, HorizontalBox, Slider } from "std-widgets.slint";
 import { QuickSettings } from "settings/quick_settings.slint";
 import { SettingsToggleBlock } from "settings/settings_toggle_block.slint";
+import { CustomSlider } from "settings/custom_slider.slint";
 export { Time, Date, GlobalDateTime } from "global/DateTime.slint";
 export component WatchWindow inherits Window {
     Text {
@@ -143,7 +144,7 @@ export component WatchWindow inherits Window {
                 Rectangle {
                     height: 185px;
                     border-radius: 28px;
-                    background: #111113.with-alpha(0.75);
+                    background: #111113;
                     border-width: 1px;
                     border-color: #2C2C2E;
                     VerticalLayout {
@@ -312,7 +313,6 @@ export component WatchWindow inherits Window {
                 easing: ease-out;
             }
 
-            // Используем SwipeGestureHandler вместо TouchArea — он перехватит свайп даже поверх кнопок
             TouchArea {
                     width: 100%;
                     height: 100%;
@@ -334,9 +334,17 @@ export component WatchWindow inherits Window {
                     }
                 }
                 VerticalLayout {
+                    padding:10px;
                     alignment: space-between;
+                    Text {
+                        text: "Настройки";
+                        color: #a1a1aa;
+                        font-size: 28px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                     Rectangle{
-                            color:root.background.darker(0.5);
+                            background:#18181b.darker(0.3);
                             border-radius:10px;
                             VerticalLayout {
                                 alignment: center;
@@ -347,17 +355,17 @@ export component WatchWindow inherits Window {
                                     spacing:10px;
                                     SettingsToggleBlock {
                                         label: "Wi-Fi";
-                                        active <=> root.wifi-enabled;
+                                        image_url: @image-url("icons/wifi.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                     SettingsToggleBlock {
                                         label: "Bluetooth";
-                                        active <=> root.bt-enabled;
+                                        image_url: @image-url("icons/bluetooth.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                     SettingsToggleBlock {
                                         label: "Не беспокоить";
-                                        active <=> root.dnd-enabled;
+                                        image_url: @image-url("icons/moon.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                 }
@@ -365,47 +373,29 @@ export component WatchWindow inherits Window {
                                     alignment:center;
                                     spacing:10px;
                                     SettingsToggleBlock {
-                                        label: "Wi-Fi";
-                                        active <=> root.wifi-enabled;
+                                        label: "Фонарик";
+                                        image_url: @image-url("icons/flashlight.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                     SettingsToggleBlock {
-                                        label: "Bluetooth";
-                                        active <=> root.bt-enabled;
+                                        label: "Активный экран";
+                                        image_url: @image-url("icons/eye.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                     SettingsToggleBlock {
-                                        label: "Не беспокоить";
-                                        active <=> root.dnd-enabled;
-                                        toggled => { root.settings-changed(); }
-                                    }
-                                }
-                                HorizontalLayout{
-                                    alignment:center;
-                                    spacing:10px;
-                                    SettingsToggleBlock {
-                                        label: "Wi-Fi";
-                                        active <=> root.wifi-enabled;
-                                        toggled => { root.settings-changed(); }
-                                    }
-                                    SettingsToggleBlock {
-                                        label: "Bluetooth";
-                                        active <=> root.bt-enabled;
-                                        toggled => { root.settings-changed(); }
-                                    }
-                                    SettingsToggleBlock {
-                                        label: "Не беспокоить";
-                                        active <=> root.dnd-enabled;
+                                        label: "Эко";
+                                        image_url: @image-url("icons/battery-eco.svg");
                                         toggled => { root.settings-changed(); }
                                     }
                                 }
                                 VerticalBox {
                                     spacing: 4px;
-                                    Slider {
-                                        minimum: 0;
-                                        maximum: 100;
-                                        value <=> root.brightness;
-                                        changed => { root.settings-changed(); }
+                                    CustomSlider {
+                                        min: 0;
+                                        max: 100;
+                                        current: 30;
+                                        // value <=> root.brightness;
+                                        // changed => { root.settings-changed(); }
                                     }
                                 }
                             }
@@ -421,6 +411,5 @@ export component WatchWindow inherits Window {
                         }
                     }
                 }
-            // }
         }
 }
