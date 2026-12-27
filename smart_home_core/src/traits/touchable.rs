@@ -1,11 +1,6 @@
-use std::sync::{Arc, Mutex};
 
-use anyhow::Result;
-use esp_idf_hal::{
-    gpio::{Input, Output, PinDriver},
-    i2c::I2cDriver,
-};
-use slint::{LogicalPosition, platform::WindowEvent};
+use esp_idf_hal::gpio::{Input, Output, PinDriver};
+use slint::platform::WindowEvent;
 
 pub trait Touchable {
     fn reset_pin(&self) -> &PinDriver<'_, Output>;

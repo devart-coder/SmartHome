@@ -5,7 +5,7 @@ use anyhow::{Result, anyhow};
 use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Gpio10, Input, PinDriver, Pull},
-    i2c::{I2cConfig, I2cDriver},
+    i2c::I2cDriver,
 };
 
 use crate::traits::batteryable::Batteryable;

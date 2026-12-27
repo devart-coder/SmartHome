@@ -1,8 +1,8 @@
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 
 pub trait I2cDeviceable {
     const ADDRESS: Option<u8> = None;
-    fn write(&self, reg_addr: u8, bytes: &[u8]) -> anyhow::Result<()> {
+    fn write(&self, _reg_addr: u8, _bytes: &[u8]) -> anyhow::Result<()> {
         Self::ADDRESS.ok_or_else(|| anyhow::anyhow!("I2C адрес устройства не задан"))?;
         Ok(())
     }

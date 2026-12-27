@@ -50,8 +50,9 @@ impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
     fn reset_pin(&self) -> &PinDriver<'a, Output> {
         &self.rst_pin
     }
+
     fn poll(&mut self) -> Option<WindowEvent> {
-        if self.touch_pin.is_low() {
+        if self.touch_pin.is_low() || self.was_touched {
             let mut buf = [0u8; 6];
             if self.write_read(&[0x01], &mut buf).is_ok() {
                 let points = buf[1] & 0x0F;
@@ -82,6 +83,7 @@ impl<'a> Touchable for TouchScreenDriverFT3168<'a> {
         }
         None
     }
+
     fn was_touched(&self) -> bool {
         self.was_touched
     }
