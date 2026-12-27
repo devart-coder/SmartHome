@@ -1,14 +1,8 @@
-use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use esp_idf_hal::{
-    gpio::{Input, PinDriver},
-    i2c::I2cDriver,
-};
 
 use crate::traits::{
     DisplayBrightness, DisplayConfig, display_bus::DisplayBus, display_power::DisplayPower,
-    touchable::Touchable,
 };
 
 pub trait Displayable: DisplayBus + DisplayBrightness + DisplayConfig + DisplayPower {

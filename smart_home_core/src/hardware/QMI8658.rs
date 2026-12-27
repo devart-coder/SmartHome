@@ -5,7 +5,6 @@ use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Gpio21, Input, PinDriver, Pull},
     i2c::I2cDriver,
-    units::Hertz,
 };
 
 use crate::traits::{

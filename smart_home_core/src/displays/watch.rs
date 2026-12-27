@@ -1,27 +1,21 @@
 use std::{
     cell::RefCell,
     rc::Rc,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use esp_idf_hal::{
     delay::FreeRtos,
-    gpio::{Gpio0, Gpio10, Gpio38, Input, PinDriver, Pull},
+    gpio::{Gpio0, Input, PinDriver, Pull},
 };
 use esp_idf_sys::{
-    esp_light_sleep_start, esp_sleep_disable_wakeup_source, esp_sleep_enable_gpio_wakeup,
-    esp_sleep_enable_timer_wakeup, esp_sleep_get_wakeup_cause,
-    esp_sleep_source_t_ESP_SLEEP_WAKEUP_GPIO, esp_sleep_source_t_ESP_SLEEP_WAKEUP_TIMER,
-    gpio_get_level, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL, gpio_int_type_t_GPIO_INTR_LOW_LEVEL,
-    gpio_mode_t_GPIO_MODE_INPUT, gpio_num_t, gpio_pull_mode_t_GPIO_PULLDOWN_ONLY,
-    gpio_pull_mode_t_GPIO_PULLUP_ONLY, gpio_pulldown_dis, gpio_pulldown_en, gpio_pullup_dis,
-    gpio_pullup_en, gpio_set_direction, gpio_sleep_sel_en, gpio_sleep_set_direction,
-    gpio_sleep_set_pull_mode, gpio_wakeup_disable, gpio_wakeup_enable,
+    esp_light_sleep_start, esp_sleep_enable_gpio_wakeup, gpio_int_type_t_GPIO_INTR_HIGH_LEVEL,
+    gpio_int_type_t_GPIO_INTR_LOW_LEVEL, gpio_num_t, gpio_sleep_sel_en, gpio_wakeup_disable,
+    gpio_wakeup_enable,
 };
 use slint::{
-    LogicalPosition, PhysicalSize, Timer, Weak,
+    PhysicalSize, Timer,
     platform::{
         Platform, set_platform,
         software_renderer::{
@@ -32,22 +26,15 @@ use slint::{
 
 use crate::{
     hardware::{
-        AXP2101::{Axp2101Reg, BatteryDriverAXP1201, LdoChannel},
+        AXP2101::BatteryDriverAXP1201,
         CO5300::DisplayDriverCO5300,
         FT3168::TouchScreenDriverFT3168,
         QMI8658::{Ctr2AccFreq, Ctr2AccFullScale, DriverQMI8658},
     },
     traits::{
-        DisplayBrightness,
-        accelerometerable::Accelerometerable,
-        batteryable::{self, Batteryable},
-        display_config,
-        display_driver::Displayable,
-        display_power::DisplayPower,
-        gyroscopable::Gyroscopable,
-        motionable::Motionable,
-        touchable::Touchable,
-        watch_drivers::WatchDrivers,
+        DisplayBrightness, accelerometerable::Accelerometerable, batteryable::Batteryable,
+        display_driver::Displayable, display_power::DisplayPower, gyroscopable::Gyroscopable,
+        motionable::Motionable, touchable::Touchable, watch_drivers::WatchDrivers,
     },
 };
 #[derive(PartialEq, Clone, Copy)]
@@ -156,13 +143,14 @@ where
         watch
             .window
             .set_size(PhysicalSize::new(width as u32, height as u32));
+        watch.window.request_redraw();
         set_platform(Box::new(EspWatchPlatform {
             window: watch.window.clone(),
             start_time: Instant::now(),
         }))?;
         Ok(watch)
     }
-    fn draw(&mut self) {
+    fn draw(&mut self, mut is_first_frame: bool) {
         self.window.draw_if_needed(|renderer| {
             let region = renderer.render(&mut self.frame_buffer, Self::WIDTH);
 
@@ -171,11 +159,18 @@ where
                 let origin = region.bounding_box_origin();
 
                 // 2. Выравниваем границы прямоугольника до четных чисел (требование CO5300)
-                let x0 = (origin.x as usize) & !1;
-                let y0 = (origin.y as usize) & !1;
-                let x1 = ((origin.x as usize + size.width as usize + 1) & !1).min(Self::WIDTH) - 1;
-                let y1 =
-                    ((origin.y as usize + size.height as usize + 1) & !1).min(Self::HEIGHT) - 1;
+                let (x0, y0, x1, y1) = if is_first_frame {
+                    is_first_frame = false;
+                    (0, 0, Self::WIDTH - 1, Self::HEIGHT - 1)
+                } else {
+                    let x0 = (origin.x as usize) & !1;
+                    let y0 = (origin.y as usize) & !1;
+                    let x1 =
+                        ((origin.x as usize + size.width as usize + 1) & !1).min(Self::WIDTH) - 1;
+                    let y1 =
+                        ((origin.y as usize + size.height as usize + 1) & !1).min(Self::HEIGHT) - 1;
+                    (x0, y0, x1, y1)
+                };
 
                 let dirty_w = x1 - x0 + 1;
                 let dirty_h = y1 - y0 + 1;
@@ -216,6 +211,7 @@ where
     where
         F: Fn(Rc<RefCell<WatchDriversConfigBuilder<T>>>) -> anyhow::Result<()>,
     {
+        self.window.request_redraw();
         {
             let drivers = self.drivers.borrow_mut();
             if let Some(t) = &drivers.touch_driver {
@@ -238,14 +234,14 @@ where
                 gpio_sleep_sel_en(pin as gpio_num_t);
             }
         }
-
-        let mut last_boot_press = Instant::now();
+        let first_frame = true;
         loop {
             slint::platform::update_timers_and_animations();
             f(self.drivers.clone())?;
             let touch = self.drivers.borrow().touch_driver.clone();
             if let Some(entity) = touch {
                 if let Some(event) = entity.borrow_mut().poll() {
+                    self.last_activity = Instant::now();
                     if self.state != ScreenState::Active {
                         self.wake_up()?;
                     } else {
@@ -271,7 +267,7 @@ where
                     self.sleep_light()?;
                 }
             }
-            self.draw();
+            self.draw(first_frame);
         }
     }
     fn wake_up(&mut self) -> Result<()> {
@@ -406,7 +402,7 @@ struct DisplayLineBuffer<'a, D> {
 
 impl<'a, D> LineBufferProvider for DisplayLineBuffer<'a, D>
 where
-    D: Displayable, // ваш тип display_driver
+    D: Displayable,
 {
     type TargetPixel = Rgb565Pixel;
 
@@ -416,28 +412,27 @@ where
         range: core::ops::Range<usize>,
         render_fn: impl FnOnce(&mut [Rgb565Pixel]),
     ) {
-        let width = self.line_buf.len() / 2;
+        let width = self.line_buf.len();
         let is_odd = line % 2 == 1;
         let offset = if is_odd { width } else { 0 };
 
+        // Очищаем строку перед отрисовкой, чтобы не было мусора от прошлых вызовов
+        // (если окно создано с RepaintBufferType::NewBuffer, range всегда 0..width)
         let row = &mut self.line_buf[offset..offset + width];
-        render_fn(&mut row[range]);
+        render_fn(&mut row[range.clone()]);
+
+        // Переворачиваем байты ТОЛЬКО у тех пикселей, которые только что отрисовал Slint!
+        for px in &mut row[range] {
+            px.0 = px.0.swap_bytes();
+        }
 
         if !is_odd {
             self.has_even_line = true;
             return;
         }
 
-        let start_y = if self.has_even_line {
-            line - 1
-        } else {
-            line & !1
-        };
+        let start_y = line - 1;
         self.has_even_line = false;
-
-        for px in self.line_buf.iter_mut() {
-            px.0 = px.0.swap_bytes();
-        }
 
         let u16_slice = unsafe {
             std::slice::from_raw_parts(self.line_buf.as_ptr() as *const u16, self.line_buf.len())

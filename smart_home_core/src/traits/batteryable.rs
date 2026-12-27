@@ -6,7 +6,7 @@ use esp_idf_hal::{
     i2c::I2cDriver,
 };
 
-use crate::{hardware::AXP2101::LdoChannel, traits::i2c_deviceable::I2cDeviceable};
+use crate::hardware::AXP2101::LdoChannel;
 
 pub trait Batteryable: Sized {
     fn default(
