@@ -1,0 +1,43 @@
+export component CustomSlider inherits Rectangle {
+    in-out property <int> min:0;
+    in-out property <int> current;
+    in-out property <int> max:100;
+    HorizontalLayout {
+        spacing:10px;
+        // alignment: space-between;
+        width: 100%;
+        Image {
+            source: @image-url("../icons/brightness-down.svg");
+            colorize: white;
+            width: 24px;
+            height: 24px;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                border-radius: 10px;
+                height: 16px;
+                background: gray;
+                line:=Rectangle {
+                    border-radius: 10px;
+                    background: blue;
+                    x:parent.x;
+                    width: (parent.width * (root.current/100.0));
+                }
+                Rectangle {
+                    border-radius: 10px;
+                    x:(line.width)-16px;
+                    background: white;
+                    width: 10px;
+                    height: 10px;
+                }
+            }
+        }
+        Image {
+            source: @image-url("../icons/brightness-up.svg");
+            colorize: white;
+            width: 24px;
+            height: 24px;
+        }
+    }
+}
