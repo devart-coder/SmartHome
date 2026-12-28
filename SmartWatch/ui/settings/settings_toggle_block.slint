@@ -10,11 +10,12 @@ export component SettingsToggleBlock inherits Rectangle {
         Rectangle {
             width: 100px;
             height: 75px;
-            border-radius: 10px;
+            border-radius: 16px;
             background: root.active ? #3b82f6 : #27272a;
             animate background { duration: 150ms; }
             VerticalBox {
                 alignment: center;
+                padding: 15px;
                 Image {
                     source: root.image_url;
                     colorize: white;
@@ -27,11 +28,11 @@ export component SettingsToggleBlock inherits Rectangle {
                 }
             }
         }
-
-        Text {
-            horizontal-alignment: center;
-            text: root.label;
-            color: white;
-        }
+        // Text {
+            // horizontal-alignment: center;
+            // text: root.label;
+            // color: white;
+            // font-size: 20px;
+        // }
     }
 }

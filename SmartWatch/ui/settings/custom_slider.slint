@@ -1,43 +1,80 @@
 export component CustomSlider inherits Rectangle {
-    in-out property <int> min:0;
-    in-out property <int> current;
-    in-out property <int> max:100;
+    in-out property <int> min: 0;
+    in-out property <int> current: 50;
+    in-out property <int> step: 5;
+    in-out property <int> max: 100;
+
     HorizontalLayout {
-        spacing:10px;
-        // alignment: space-between;
+        spacing: 10px;
         width: 100%;
+
         Image {
             source: @image-url("../icons/brightness-down.svg");
             colorize: white;
-            width: 24px;
-            height: 24px;
+            width: 40px;
+            height: 40px;
         }
+
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                border-radius: 10px;
-                height: 16px;
+
+            track := Rectangle {
+                border-radius: 12px;
+                height: 24px;
                 background: gray;
-                line:=Rectangle {
-                    border-radius: 10px;
-                    background: blue;
-                    x:parent.x;
-                    width: (parent.width * (root.current/100.0));
+
+                touch := TouchArea {
+                    function update-value() {
+                        if (track.width > 0px && root.max > root.min) {
+                            let clamped-x = Math.max(0px, Math.min(self.mouse-x, track.width));
+                            let ratio = clamped-x / track.width;
+                            let raw = root.min + ratio * (root.max - root.min);
+                            let stepped = Math.round(raw / root.step) * root.step;
+                            root.current = Math.max(root.min, Math.min(root.max, stepped));
+                        }
+                    }
+
+                    moved => {
+                        if (self.pressed) {
+                            self.update-value();
+                        }
+                    }
+
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down) {
+                            self.update-value();
+                        }
+                    }
                 }
+
+                line := Rectangle {
+                    border-radius: 12px;
+                    background: blue;
+                    x: 0px;
+                    height: parent.height;
+                    width: Math.max(24px, parent.width * ((root.current - root.min) / (1.0 * (root.max - root.min))));
+                }
+
                 Rectangle {
-                    border-radius: 10px;
-                    x:(line.width)-16px;
+                    border-radius: 8px;
                     background: white;
-                    width: 10px;
-                    height: 10px;
+                    width: 16px;
+                    height: 16px;
+                    y: (parent.height - self.height) / 2;
+                    x: line.width - self.width - 4px;
+                    animate x {
+                        duration: touch.pressed ? 0ms : 100ms;
+                        easing: ease;
+                    }
                 }
             }
         }
+
         Image {
             source: @image-url("../icons/brightness-up.svg");
             colorize: white;
-            width: 24px;
-            height: 24px;
+            width: 40px;
+            height: 40px;
         }
     }
 }
