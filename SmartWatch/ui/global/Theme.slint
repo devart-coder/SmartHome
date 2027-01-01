@@ -1,0 +1,30 @@
+export struct color {
+    background: brush,
+    brightblue: brush,
+    text-support:brush,
+    system_orange:brush,
+    text:brush,
+    charging:brush,
+    charged:brush,
+    low_charge:brush,
+    normal_charge:brush,
+    midle_charge:brush,
+    eco_charge:brush,
+}
+export global Theme {
+    in property <color> colors:{
+        background:#1C1C1E,
+        brightblue:#3b82f6,
+        system_orange: #FF9F0A,
+
+        text:#FFFFFF,
+        text_support:#8E8E93,
+
+        charging:#0A84FF,
+        charged:#30D158,
+        normal_charge:#FFFFFF,
+        midle_charge:#FFD60A,
+        eco_charge:#FF9F0A,
+        low_charge:#FF453A,
+    };
+}

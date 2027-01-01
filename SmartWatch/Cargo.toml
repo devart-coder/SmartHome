@@ -15,7 +15,7 @@ esp_idf_logger = "0.1.1"
 smart_home_core = {path = "../smart_home_core",features = ["private_security"]}
 
 slint = { version = "1.9", default-features = false, features = ["compat-1-2", "unsafe-single-threaded", "renderer-software", "libm"] }
-chrono = "0.4.45"
+chrono = {version= "0.4.45", features = ["clock", "std"] }
 
 [profile.dev]
 opt-level = "s"       # Оптимизация по размеру кода (критично для ldproxy!)

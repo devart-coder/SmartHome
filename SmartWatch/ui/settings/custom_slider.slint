@@ -3,26 +3,21 @@ export component CustomSlider inherits Rectangle {
     in-out property <int> current: 50;
     in-out property <int> step: 5;
     in-out property <int> max: 100;
-
     HorizontalLayout {
         spacing: 10px;
         width: 100%;
-
         Image {
             source: @image-url("../icons/brightness-down.svg");
             colorize: white;
             width: 40px;
             height: 40px;
         }
-
         VerticalLayout {
             alignment: center;
-
             track := Rectangle {
                 border-radius: 12px;
                 height: 24px;
                 background: gray;
-
                 touch := TouchArea {
                     function update-value() {
                         if (track.width > 0px && root.max > root.min) {
@@ -33,20 +28,17 @@ export component CustomSlider inherits Rectangle {
                             root.current = Math.max(root.min, Math.min(root.max, stepped));
                         }
                     }
-
                     moved => {
                         if (self.pressed) {
                             self.update-value();
                         }
                     }
-
                     pointer-event(event) => {
                         if (event.kind == PointerEventKind.down) {
                             self.update-value();
                         }
                     }
                 }
-
                 line := Rectangle {
                     border-radius: 12px;
                     background: blue;
@@ -54,7 +46,6 @@ export component CustomSlider inherits Rectangle {
                     height: parent.height;
                     width: Math.max(24px, parent.width * ((root.current - root.min) / (1.0 * (root.max - root.min))));
                 }
-
                 Rectangle {
                     border-radius: 8px;
                     background: white;
@@ -69,7 +60,6 @@ export component CustomSlider inherits Rectangle {
                 }
             }
         }
-
         Image {
             source: @image-url("../icons/brightness-up.svg");
             colorize: white;

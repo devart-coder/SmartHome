@@ -1,18 +1,18 @@
 import { HorizontalBox, VerticalBox, Slider } from "std-widgets.slint";
 import { SettingsToggleBlock } from "settings_toggle_block.slint";
+import { CustomSlider } from "custom_slider.slint";
+import { Theme } from "../global/Theme.slint";
+import { QuickSettnings } from "../global/Settings.slint";
+import { StatusBar } from "../status_bar.slint";
 export component QuickSettings inherits Rectangle {
-    in-out property <bool> wifi-enabled: true;
-    in-out property <bool> bt-enabled: true;
-    in-out property <bool> dnd-enabled: false;
-    in-out property <float> brightness: 0.8;
-
-    property <bool> drawer-open: false;
-    property <bool> is-dragging: false;
-    property <length> drag-offset: 0px;
+    in-out property <length> current-y;
+    in-out property <bool> drawer-open;
+    in-out property <bool> is-dragging;
+    in-out property <length> drag-offset;
     x: 0;
-    y: 0;
-    background: #18181b;
-    border-radius: 10px;
+    y: root.current-y;
+    background: Theme.colors.background.brighter(0.5);
+    border-radius: 16px;
     animate y {
         duration: root.is-dragging ? 0ms : 220ms;
         easing: ease-out;
@@ -28,69 +28,100 @@ export component QuickSettings inherits Rectangle {
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                if (root.is-dragging) {
-                    // Закрываем, если смахнули вверх больше чем на 60px
-                    if (root.drag-offset < -60px) {
-                        root.drawer-open = false;
-                    }
-                    root.is-dragging = false;
-                    root.drag-offset = 0px;
+                if (root.drag-offset < -50px) {
+                    root.drawer-open = false;
                 }
+                root.is-dragging = false;
+                root.drag-offset = 0px;
             }
         }
     }
-    VerticalBox {
-        padding: 24px;
-        spacing: 16px;
-        alignment: center;
-
-        Text {
-            text: "Быстрые настройки";
-            color: #a1a1aa;
-            font-size: 14px;
-            horizontal-alignment: center;
-        }
-
-        HorizontalBox {
-            alignment: center;
-            spacing: 12px;
-
-            SettingsToggleBlock {
-                label: "Wi-Fi";
-                active <=> root.wifi-enabled;
-            }
-            SettingsToggleBlock {
-                label: "Bluetooth";
-                active <=> root.bt-enabled;
-            }
-            SettingsToggleBlock {
-                label: "Не беспокоить";
-                active <=> root.dnd-enabled;
-            }
-        }
-
-        // Ползунок яркости
-        VerticalBox {
-            spacing: 4px;
+    VerticalLayout {
+        padding:10px;
+        alignment: space-between;
+        VerticalLayout {
+            spacing: 10px;
             Text {
-                text: "Яркость: " + Math.round(root.brightness * 100) + "%";
-                color: white;
-                font-size: 12px;
+                text: "Настройки";
+                color: Theme.colors.text-support;
+                font-size: 32px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
-            Slider {
-                minimum: 0.1;
-                maximum: 1.0;
-                value <=> root.brightness;
+            Rectangle{
+                background:Theme.colors.background;
+                border-radius:16px;
+                VerticalBox {
+                    HorizontalLayout {
+                        alignment: center;
+                        GridLayout {
+                            spacing: 12px;
+                            padding:10px;
+                            Row{
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/wifi.svg");
+                                    toggled => {
+                                        QuickSettnings.buttons.connections.wifi-is-active =  !QuickSettnings.buttons.connections.wifi-is-active
+                                    }
+                                }
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/bluetooth.svg");
+                                    toggled => {
+                                        QuickSettnings.buttons.connections.bluetooth-is-active =  !QuickSettnings.buttons.connections.bluetooth-is-active
+                                    }
+                                }
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/mqtt-icon-solid.svg");
+                                    toggled => {
+                                        QuickSettnings.buttons.connections.mqtt-is-active =  !QuickSettnings.buttons.connections.mqtt-is-active
+                                    }
+                                }
+                            }
+                            Row{
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/flashlight.svg");
+                                    toggled => {  }
+                                }
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/eye.svg");
+                                    toggled => {  }
+                                }
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/battery-eco.svg");
+                                    toggled => {  }
+                                }
+                            }
+                            Row{
+                                SettingsToggleBlock {
+                                    image_url: @image-url("../icons/moon.svg");
+                                    toggled => {  }
+                                }
+                            }
+                        }
+                    }
+                    VerticalBox {
+                        spacing: 4px;
+                        CustomSlider {
+                            min: 0;
+                            max: 100;
+                            current: 30;
+                        }
+                    }
+                }
             }
+            Rectangle {}
         }
-
-        // Визуальный "язычок" внизу шторки
-        Rectangle {
-            width: 48px;
-            height: 5px;
-            border-radius: 3px;
-            background: #52525b;
-            x: (parent.width - self.width) / 2 - 24px;
+        HorizontalLayout{
+            alignment:center;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 410px/2;
+                    height: 5px;
+                    border-radius: 3px;
+                    background: #52525b;
+                }
+            }
         }
     }
 }

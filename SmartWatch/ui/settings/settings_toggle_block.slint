@@ -1,7 +1,6 @@
 
 import { VerticalBox } from "std-widgets.slint";
 export component SettingsToggleBlock inherits Rectangle {
-    in-out property <string> label:"";
     in-out property <image> image_url;
     in-out property <bool> active;
     callback toggled(bool);
@@ -28,11 +27,5 @@ export component SettingsToggleBlock inherits Rectangle {
                 }
             }
         }
-        // Text {
-            // horizontal-alignment: center;
-            // text: root.label;
-            // color: white;
-            // font-size: 20px;
-        // }
     }
 }

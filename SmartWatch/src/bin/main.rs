@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, anyhow};
-use chrono::{Datelike, Local, Timelike, Weekday};
+use chrono::{Datelike, Local, Timelike, Utc, Weekday};
 use esp_idf_hal::{
     delay::FreeRtos,
     gpio::{Output, PinDriver},
@@ -13,6 +13,7 @@ pub mod ui {
 }
 
 // use crate::ui::GlobalDateTime;
+use crate::ui::{Date, Time};
 use esp_idf_svc::{
     sys::{
         SPI_DEVICE_HALFDUPLEX, SPI_TRANS_CS_KEEP_ACTIVE, SPI_TRANS_MODE_QIO, spi_bus_add_device,
@@ -45,7 +46,6 @@ use smart_home_core::{
     wifi_step,
 };
 // use smart_watch::ui::WatchWindow;
-use smart_watch::ui::{Date, GlobalDateTime, Time, WatchWindow};
 use std::{
     cell::RefCell,
     ops::DerefMut,
@@ -56,15 +56,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::ui::{GlobalDateTime, WatchWindow};
+
 fn main() -> Result<()> {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
     let peripherals = Peripherals::take()?;
+    let free_stack = unsafe { esp_idf_svc::sys::uxTaskGetStackHighWaterMark(std::ptr::null_mut()) };
+    log::info!("Свободно стека: {} байт", free_stack);
     //-------------------------------------------------//
     //---------------------_WIFI_----------------------//
-    Builder::new()
+    let _ = Builder::new()
         .name("WifiThread".into())
-        .stack_size(8 * 1024)
+        .stack_size(16 * 1024)
         .spawn(|| {
             info!("Инициализация Wi-Fi...");
             let mut wifi = Wifi::new(peripherals.modem);
@@ -94,7 +98,7 @@ fn main() -> Result<()> {
                     };
                 }
             });
-        })?;
+        });
     //-------------------------------------------------//
     // 1. Инициализация I2C (SDA = GPIO15, SCL = GPIO14) и питания AXP2101
     let i2c = I2cDriver::new(
@@ -140,7 +144,7 @@ fn main() -> Result<()> {
     )?;
     let ui = WatchWindow::new().unwrap();
     let ui_weak = ui.as_weak();
-    watch.battery_show(move |battery, m| {
+    watch.battery_show(move |battery, _| {
         let ui_weak = ui_weak.unwrap();
         let dt = ui_weak.global::<GlobalDateTime>();
         let now = Local::now();
@@ -187,7 +191,7 @@ fn main() -> Result<()> {
         }
     });
     watch.run(move |f| {
-        let drivers = f.borrow_mut();
+        // let drivers = f.borrow_mut();
         Ok(())
     });
     Ok(())
