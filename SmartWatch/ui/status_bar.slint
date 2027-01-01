@@ -1,0 +1,68 @@
+import { BasicWidget } from "basic_widget.slint";
+import { Theme } from "global/Theme.slint";
+import { QuickSettnings } from "global/Settings.slint";
+export component StatusBar inherits HorizontalLayout {
+    in-out property <int> battery-percent:0;
+    in-out property <bool> is-charging;
+    alignment: center;
+    height: 32px;
+    HorizontalLayout {
+        spacing: 10px;
+        BasicWidget {
+            padding:10px;
+            min-width: 100px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                alignment: center;
+                Image {
+                    source: @image-url("icons/wifi.svg");
+                    colorize: Theme.colors.text-support;
+                }
+                Image {
+                    source: @image-url("icons/bluetooth.svg");
+                    colorize: Theme.colors.text-support;
+                }
+                Image {
+                    source: @image-url("icons/mqtt-icon-solid.svg");
+                    colorize: Theme.colors.text-support;
+                }
+            }
+        }
+        BasicWidget {
+            padding:10px;
+            min-width: 100px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                alignment: center;
+                Image {
+                    source: root.is-charging? @image-url("icons/battery-charging.svg"):
+                    (
+                        root.battery-percent<=5? @image-url("icons/battery-exclamation-point.svg"):
+                        root.battery-percent > 5 && root.battery-percent < 25 ? @image-url("icons/battery.svg"):
+                        root.battery-percent >= 25 && root.battery-percent < 50 ? @image-url("icons/battery-low.svg"):
+                        root.battery-percent >= 50 && root.battery-percent < 75 ? @image-url("icons/battery-medium.svg"):
+                        @image-url("icons/battery-full.svg")
+                    );
+                    colorize: root.is-charging? Theme.colors.charging:
+                    (
+                        root.battery-percent<=10? Theme.colors.low-charge:
+                        root.battery-percent > 10 && root.battery-percent < 25 ? Theme.colors.eco-charge:
+                        root.battery-percent >= 25 && root.battery-percent < 50 ? Theme.colors.midle-charge:
+                        root.battery-percent >= 50 && root.battery-percent < 75 ? Theme.colors.normal-charge:
+                        Theme.colors.charged
+                    );
+                }
+                Text {
+                    text: root.battery-percent + "%";
+                    color: Theme.colors.text;
+                    font-size: 24px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

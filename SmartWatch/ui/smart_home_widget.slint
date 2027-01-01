@@ -1,0 +1,73 @@
+import { BasicButton } from "basic_button.slint";
+import { Theme } from "global/Theme.slint";
+import { BasicWidget } from "basic_widget.slint";
+export component SmartHomeWidget inherits Rectangle{
+    VerticalLayout {
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                text: "УМНЫЙ ДОМ";
+                color: Theme.colors.text;
+                font-size: 28px;
+                font-weight: 700;
+                letter-spacing: 1px;
+            }
+        }
+        GridLayout {
+            padding-top: 10px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+            Row {
+                BasicButton { image: @image-url("icons/bed.svg");           }
+                BasicButton { image: @image-url("icons/toilet.svg");        }
+                BasicButton { image: @image-url("icons/bath.svg");          }
+                BasicButton { image: @image-url("icons/bed-double.svg");    }
+            }
+            Row {
+                BasicButton { image: @image-url("icons/chef-hat.svg");      }
+                BasicButton { image: @image-url("icons/door-closed.svg");   }
+                BasicButton { image: @image-url("icons/armchair.svg");      }
+                BasicButton { image: @image-url("icons/toolbox.svg");       }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                padding-top: 10px;
+                alignment: center;
+                Text {
+                    text:"Владение светом";
+                    font-size: 28px;
+                    color: Theme.colors.text;
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                padding-left: 15px;
+                padding-right: 10px;
+                padding-bottom: 10px;
+                BasicButton {
+                    height: 110px;
+                    width: root.width/2 - 20px;
+                    border-bottom-left-radius: 110px;
+                    Text {
+                        text: "Забрать";
+                        color: Theme.colors.text;
+                        font-size: 24px;
+                    }
+                }
+                BasicButton {
+                    height: 110px;
+                    border-bottom-right-radius: 110px;
+                    width: root.width/2 - 20px;
+                    Text {
+                        text: "Отпустить";
+                        color: Theme.colors.text;
+                        font-size: 24px;
+                    }
+                }
+            }
+        }
+    }
+}

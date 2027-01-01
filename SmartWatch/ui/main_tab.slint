@@ -1,0 +1,71 @@
+import { BasicWidget } from "basic_widget.slint";
+import { Theme } from "global/Theme.slint";
+import { GlobalDateTime,Date, Time } from "global/DateTime.slint";
+export component MainTab inherits BasicWidget {
+    border-radius: 100px;
+    VerticalLayout {
+        alignment: start;
+        spacing: 10px;
+        padding: 10px;
+        Text {
+            text: GlobalDateTime.date.week-day
+            +" "+ GlobalDateTime.date.date-text;
+            color: Theme.colors.system-orange;
+            font-size: 24px;
+            letter-spacing: 1px;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: GlobalDateTime.time.hours;
+                color: Theme.colors.text;
+                font-size: 100px;
+                font-weight: 800;
+            }
+            Timer {
+                private property <bool> state: true;
+                interval: 500ms;
+                running: true;
+                triggered => {
+                    self.state = !self.state;
+                    txt.color = self.state ? txt.color.with-alpha(1) : txt.color.with-alpha(0);
+                }
+            }
+            txt := Text {
+                text: ":";
+                color: Theme.colors.brightblue;
+                font-size: 100px;
+                font-weight: 700;
+                animate color {
+                    duration: 250ms;
+                    easing: ease-in-out;
+                }
+            }
+            Text {
+                text: GlobalDateTime.time.minutes;
+                color: Theme.colors.brightblue;
+                font-size: 100px;
+                font-weight: 800;
+            }
+        }
+        Text {
+            text: GlobalDateTime.time.seconds + " сек";
+            color: Theme.colors.text-support.darker(0.5);
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: 3px;
+            horizontal-alignment: center;
+        }
+        VerticalLayout {
+            padding-left:10px;
+            padding-right:10px;
+            BasicWidget {
+                height: 150px;
+                border-radius: 20px;
+                background: Theme.colors.background.brighter(1.0);
+            }
+        }
+    }
+}
