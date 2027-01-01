@@ -1,0 +1,28 @@
+import { Theme } from "global/Theme.slint";
+import { BasicWidget } from "basic_widget.slint";
+export component BasicButton inherits BasicWidget{
+    out property <bool> is_active:false;
+    in property <image> image;
+    height:100px;
+    img:=Image {
+        source: image;
+        colorize: Theme.colors.text-support;
+        width: 50px;
+        height: 50px;
+        animate colorize {
+            duration: 250ms;
+            easing: ease-in-out;
+        }
+    }
+    TouchArea {
+        clicked => {
+            parent.background = parent.is_active? Theme.colors.background:Theme.colors.brightblue.darker(1);
+            img.colorize = !parent.is_active? Theme.colors.text : Theme.colors.text-support;
+            parent.is_active= ! parent.is_active;
+        }
+    }
+    animate background {
+        duration: 250ms;
+        easing: ease-in-out;
+    }
+}

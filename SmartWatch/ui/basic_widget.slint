@@ -1,0 +1,7 @@
+import { Theme } from "global/Theme.slint";
+export component BasicWidget inherits Rectangle {
+    background:Theme.colors.background;
+    border-color:Theme.colors.background.brighter(1);
+    border-width:2px;
+    border-radius: 10px;
+}

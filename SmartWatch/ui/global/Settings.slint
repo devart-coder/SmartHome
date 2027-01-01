@@ -1,0 +1,34 @@
+export struct DeviceConntections {
+    wifi_is_active:bool,
+    bluetooth_is_active:bool,
+    mqtt_is_active:bool,
+}
+export enum PowerMode {
+    Normal,
+    AlwaysOnDisplay,
+    Eco,
+}
+export struct DeviceModes {
+    power: PowerMode,
+    do_not_disturb: bool,
+}
+export struct ToolsState {
+    connections:DeviceConntections,
+    modes:DeviceModes,
+}
+export global QuickSettnings{
+    in-out property <int> brightness:30;
+    in-out property <ToolsState> buttons: {
+        connections:{
+            wifi_is_active:false,
+            bluetooth_is_active:false,
+            mqtt_is_active:false,
+        },
+        modes:{
+            power: PowerMode.Normal,
+            do_not_disturb: false,
+        }
+    };
+    callback power_mode_changed(PowerMode);
+    callback do_not_disturbed_changed(bool);
+}
