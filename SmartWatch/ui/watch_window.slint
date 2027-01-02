@@ -41,6 +41,8 @@ export component WatchWindow inherits Window {
             padding: 10px;
             spacing: 10px;
             status_bar:=StatusBar {
+                show_battery: true;
+                show_status: true;
                 battery-percent: root.battery-percent;
                 is-charging:root.is-charging;
             }
@@ -74,7 +76,6 @@ export component WatchWindow inherits Window {
                 } else if (self.current-position.x > self.pressed-position.x && root.current-page == 1) {
                     root.current-page = 0;
                 }
-
                 root.is-dragging = false;
                 root.drag-offset = 0px;
             }
@@ -93,7 +94,9 @@ export component WatchWindow inherits Window {
                     duration: 220ms;
                     easing: ease-out;
                 }
-                MainTab {}
+                MainTab {
+                    height: 150px;
+                }
             }
             // ================= ЭКРАН 2: УМНЫЙ ДОМ =================
             VerticalLayout {
@@ -106,8 +109,7 @@ export component WatchWindow inherits Window {
                     duration: 220ms;
                     easing: ease-out;
                 }
-                SmartHomeWidget {
-                }
+                SmartHomeWidget {}
                 Rectangle {}
             }
         QuickSettings {

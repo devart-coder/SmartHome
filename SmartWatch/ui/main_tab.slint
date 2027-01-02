@@ -1,7 +1,8 @@
 import { BasicWidget } from "basic_widget.slint";
 import { Theme } from "global/Theme.slint";
 import { GlobalDateTime,Date, Time } from "global/DateTime.slint";
-export component MainTab inherits BasicWidget {
+import { StatusBar } from "status_bar.slint";
+export component MainTab inherits Rectangle {
     border-radius: 100px;
     VerticalLayout {
         alignment: start;
@@ -11,17 +12,16 @@ export component MainTab inherits BasicWidget {
             text: GlobalDateTime.date.week-day
             +" "+ GlobalDateTime.date.date-text;
             color: Theme.colors.system-orange;
-            font-size: 24px;
-            letter-spacing: 1px;
+            font-size: 28px;
+            // letter-spacing: 1px;
             horizontal-alignment: center;
         }
         HorizontalLayout {
             alignment: center;
-            spacing: 10px;
             Text {
                 text: GlobalDateTime.time.hours;
                 color: Theme.colors.text;
-                font-size: 100px;
+                font-size: 125px;
                 font-weight: 800;
             }
             Timer {
@@ -36,7 +36,7 @@ export component MainTab inherits BasicWidget {
             txt := Text {
                 text: ":";
                 color: Theme.colors.brightblue;
-                font-size: 100px;
+                font-size: 125px;
                 font-weight: 700;
                 animate color {
                     duration: 250ms;
@@ -46,23 +46,37 @@ export component MainTab inherits BasicWidget {
             Text {
                 text: GlobalDateTime.time.minutes;
                 color: Theme.colors.brightblue;
-                font-size: 100px;
+                font-size: 125px;
                 font-weight: 800;
             }
+            // VerticalLayout {
+            //     alignment: end;
+            //     padding-bottom: 15px;
+            //     Text {
+            //         text: GlobalDateTime.time.seconds;
+            //         color: Theme.colors.text-support.darker(0.5);
+            //         font-size: 48px;
+            //         font-weight: 600;
+            //         horizontal-alignment: center;
+            //     }
+            // }
         }
-        Text {
-            text: GlobalDateTime.time.seconds + " сек";
-            color: Theme.colors.text-support.darker(0.5);
-            font-size: 15px;
-            font-weight: 600;
-            letter-spacing: 3px;
-            horizontal-alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: 10px;
+            Rectangle {
+                Image {
+                    width: 28px;
+                    source:@image-url("icons/mail.svg");
+                    colorize: Theme.colors.text-support;
+                }
+            }
         }
         VerticalLayout {
             padding-left:10px;
             padding-right:10px;
             BasicWidget {
-                height: 150px;
+                height: 100px;
                 border-radius: 20px;
                 background: Theme.colors.background.brighter(1.0);
             }
